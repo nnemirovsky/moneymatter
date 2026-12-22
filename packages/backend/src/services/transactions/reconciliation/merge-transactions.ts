@@ -37,6 +37,7 @@ const EDIT_CONFLICT_KEYS: Record<EditMergeSkipReason, string> = {
 };
 
 const toEditMergeRow = ({ row }: { row: Transactions }): EditMergeRow => ({
+  accountType: row.accountType,
   note: row.note ?? null,
   categoryId: row.categoryId,
   paymentType: row.paymentType,

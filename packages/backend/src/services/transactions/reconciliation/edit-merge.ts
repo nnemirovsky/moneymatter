@@ -1,4 +1,4 @@
-import { isIngestTransaction, PAYMENT_TYPES } from '@bt/shared/types';
+import { ACCOUNT_TYPES, isIngestTransaction, PAYMENT_TYPES } from '@bt/shared/types';
 import {
   type EditMergeSide,
   type EditMergeSkipReason,
@@ -11,6 +11,7 @@ type EditMergeValuesToMove = Extract<ReturnType<typeof planEditMerge>, { action:
 
 /** A reconcilable row as far as the edit-merge policy reads it. */
 export interface EditMergeRow extends EditMergeSide {
+  accountType: ACCOUNT_TYPES;
   externalData: Record<string, unknown> | null;
 }
 
@@ -55,10 +56,22 @@ const machineBaselineOf = ({ row }: { row: EditMergeRow }): MachineBaseline => {
 };
 
 /**
+ * Whether the row came from a bank feed that stores no raw payload to rebuild its note from (every
+ * provider but Enable Banking), so an edited note cannot be told from the bank's own text.
+ */
+const hasUnknownBankNote = ({ row }: { row: EditMergeRow }): boolean =>
+  row.accountType !== ACCOUNT_TYPES.system &&
+  !isIngestTransaction({ externalData: row.externalData }) &&
+  syncGeneratedNote({ tx: row }) === null;
+
+/**
  * Decides which of the removed row's edits move onto the survivor of a reconciliation merge. It
  * wraps `planEditMerge` with each side's machine baseline, so only a real user edit can conflict:
  * two ingest rows with different spellings, history categories or machine notes merge, and the
  * survivor keeps its own values.
+ *
+ * With an unknown bank note on either side the survivor keeps its note and nothing conflicts: the
+ * removed row stays restorable with its own note, while a note overwritten on the survivor would be lost.
  */
 export const planReconciliationEditMerge = ({
   removed,
@@ -76,11 +89,12 @@ export const planReconciliationEditMerge = ({
 }): ReconciliationEditMergePlan => {
   const orphanBaseline = machineBaselineOf({ row: removed });
   const canonicalBaseline = machineBaselineOf({ row: survivor });
+  const keepsSurvivorNote = [removed, survivor].some((row) => hasUnknownBankNote({ row }));
 
   return planEditMerge({
     orphan: removed,
     canonical: survivor,
-    orphanSyncNote: orphanBaseline.note,
+    orphanSyncNote: keepsSurvivorNote ? removed.note : orphanBaseline.note,
     canonicalSyncNote: canonicalBaseline.note,
     orphanMachinePaymentType: orphanBaseline.paymentType,
     canonicalMachinePaymentType: canonicalBaseline.paymentType,

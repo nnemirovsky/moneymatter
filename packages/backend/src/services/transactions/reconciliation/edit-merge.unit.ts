@@ -1,4 +1,4 @@
-import { CATEGORIZATION_SOURCE, type CategorizationMeta, PAYMENT_TYPES } from '@bt/shared/types';
+import { ACCOUNT_TYPES, CATEGORIZATION_SOURCE, type CategorizationMeta, PAYMENT_TYPES } from '@bt/shared/types';
 import { describe, expect, it } from '@jest/globals';
 
 import { type EditMergeRow, planReconciliationEditMerge } from './edit-merge';
@@ -18,6 +18,7 @@ const ingestRow = ({
   systemCategoryId = categoryId,
   ...overrides
 }: Partial<EditMergeRow> & { merchant: string; systemCategoryId?: string }): EditMergeRow => ({
+  accountType: ACCOUNT_TYPES.system,
   note,
   categoryId,
   paymentType: PAYMENT_TYPES.mobilePayment,
@@ -32,6 +33,7 @@ const ingestRow = ({
 });
 
 const bankRow = (overrides: Partial<EditMergeRow> = {}): EditMergeRow => ({
+  accountType: ACCOUNT_TYPES.plaid,
   note: 'WOLT TBILISI',
   categoryId: DEFAULT_CATEGORY,
   paymentType: PAYMENT_TYPES.bankTransfer,
@@ -165,9 +167,15 @@ describe('planReconciliationEditMerge', () => {
     expect(result).toEqual({ action: 'skip', reason: 'category_conflict' });
   });
 
-  it('reads a bank row note against its raw payload and leaves a manual row note as an edit', () => {
-    const manual = bankRow({ note: 'Lunch with Anna', externalData: null });
-    const manualOther = bankRow({ note: 'Work lunch', externalData: null });
+  it('keeps the survivor note when the bank feed stores nothing to rebuild it from', () => {
+    const typed = bankRow({ accountType: ACCOUNT_TYPES.system, note: 'Lunch with Anna' });
+
+    expect(plan({ removed: typed, survivor: bankRow() })).toEqual({ action: 'merge', valuesToMove: {} });
+  });
+
+  it('leaves the note of a manual row as an edit', () => {
+    const manual = bankRow({ accountType: ACCOUNT_TYPES.system, note: 'Lunch with Anna' });
+    const manualOther = bankRow({ accountType: ACCOUNT_TYPES.system, note: 'Work lunch' });
 
     expect(plan({ removed: manual, survivor: manualOther })).toEqual({ action: 'skip', reason: 'note_conflict' });
   });
