@@ -105,6 +105,8 @@ const ZodAiConnectionSchema = z
     lastValidatedAt: z.iso.datetime(),
     lastError: z.string().optional(),
     invalidatedAt: z.iso.datetime().optional(),
+    /** CLI providers: when the stored sign-in token stops working */
+    credentialExpiresAt: z.iso.datetime().optional(),
   })
   .superRefine((connection, ctx) => {
     // Native providers always dial their official API, so a stored base URL would be dead weight.

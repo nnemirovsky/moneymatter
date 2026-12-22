@@ -1,11 +1,25 @@
-import { AIFeatureConfig, AINativeProvider, AI_FEATURE, AI_PROVIDER, hasServerAiEntitlement } from '@bt/shared/types';
+import {
+  AIFeatureConfig,
+  AINativeProvider,
+  AI_FEATURE,
+  AI_PROVIDER,
+  asAiCliProvider,
+  hasServerAiEntitlement,
+} from '@bt/shared/types';
+import { t } from '@i18n/index';
 import { logger } from '@js/utils/logger';
 import type { StoredConnection } from '@models/user-settings.model';
 
 import { getEntitlementsByUserId } from '../entitlements/resolve-entitlements.service';
-import { decryptConnectionKey, getStoredAiSettings, markConnectionInvalid } from '../user-settings/ai-connections';
+import {
+  connectionCredentialSource,
+  decryptConnectionKey,
+  getStoredAiSettings,
+  markConnectionInvalid,
+} from '../user-settings/ai-connections';
 import { isWithinAiAllowance } from './ai-allowance';
 import type { ProviderModelSpec } from './ai-client-factory';
+import { getCliAiAccess } from './cli/cli-access';
 import { CONNECTION_KEY_UNREADABLE_ERROR_MESSAGE } from './connection-failure';
 import {
   buildConnectionModelId,
@@ -28,18 +42,31 @@ type AIConfigResolution =
 /**
  * Null when the connection can't be dialled as stored: a key that no longer decrypts would go
  * out keyless and blame a key the user never touched, and a native provider has no keyless mode.
+ * A CLI connection is dialled through a credential source and is never decrypted here.
  */
 function toProviderModelSpec({
   connection: stored,
   model,
   apiKey,
+  userId,
 }: {
   connection: StoredConnection;
   /** The model to dial: the connection's own, or the override picked for the feature or thread. */
   model: string;
   apiKey: string | null;
+  userId: number;
 }): ProviderModelSpec | null {
   const connection = { ...stored, model };
+
+  if (connection.provider === AI_PROVIDER.claudeCode || connection.provider === AI_PROVIDER.codex) {
+    return connection.keyEncrypted
+      ? {
+          provider: connection.provider,
+          model: connection.model,
+          credentialSource: connectionCredentialSource({ userId, connectionId: connection.id }),
+        }
+      : null;
+  }
 
   if (connection.keyEncrypted && apiKey === null) return null;
 
@@ -121,12 +148,28 @@ export async function resolveAIConfiguration({
       case 'default-connection': {
         const { connection } = step;
 
+        // Admin-only: a user who lost admin rights keeps the connection but can no longer run on it.
+        if (asAiCliProvider({ provider: connection.provider }) && !(await getCliAiAccess({ userId })).allowed) {
+          if (connection.status !== 'invalid') {
+            await markConnectionInvalid({
+              userId,
+              connectionId: connection.id,
+              errorMessage: t({ key: 'ai.cliProvidersNotAllowed' }),
+            });
+          }
+          excludedConnectionIds.add(connection.id);
+          continue;
+        }
+
         // Only the picked connection takes the override. A walk that landed on another one runs its own model.
         const model = (step.kind === 'configured' && step.modelId) || connection.model;
         const spec = toProviderModelSpec({
           connection,
           model,
-          apiKey: decryptConnectionKey({ connection, userId }),
+          apiKey: asAiCliProvider({ provider: connection.provider })
+            ? null
+            : decryptConnectionKey({ connection, userId }),
+          userId,
         });
 
         if (!spec) {

@@ -2,8 +2,9 @@ import { logger } from '@js/utils/logger';
 import { type AIClientResult } from '@services/ai/ai-client-factory';
 import { classifyAiCallFailure } from '@services/ai/ai-error-classifiers';
 import {
+  isUserFixableEndpointDown,
   markConnectionRejected,
-  markCustomEndpointUnreachable,
+  markEndpointUnreachable,
   markModelNotServed,
 } from '@services/ai/connection-failure';
 
@@ -34,7 +35,9 @@ export async function describeRunFailure({
     case 'blocked-address':
       return failure({ code: 'blockedAddress' });
     case 'endpoint-down':
-      await markCustomEndpointUnreachable({ userId, aiClient });
+      if (isUserFixableEndpointDown({ provider: aiClient.provider, error: cause })) {
+        await markEndpointUnreachable({ userId, aiClient });
+      }
       return failure({ code: 'endpointDown' });
     case 'unsupported-request':
       return failure({ code: 'unsupportedRequest' });

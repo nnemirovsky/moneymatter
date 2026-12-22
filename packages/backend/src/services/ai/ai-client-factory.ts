@@ -1,13 +1,17 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
-import { AINativeProvider, AIReasoningEffort, AI_FEATURE, AI_PROVIDER } from '@bt/shared/types';
+import { AICliProvider, AINativeProvider, AIReasoningEffort, AI_FEATURE, AI_PROVIDER } from '@bt/shared/types';
 import { createGuardedFetch } from '@common/utils/url-guard';
 import { type LanguageModel, defaultSettingsMiddleware, wrapLanguageModel } from 'ai';
 import { Agent } from 'undici';
 
 import { CUSTOM_ENDPOINT_CALL_TIMEOUT_MS } from './ai-call-guards';
 import { resolveAIConfiguration } from './ai-model-resolver';
+import { createClaudeCodeLanguageModel } from './cli/claude-code-language-model';
+import { CliCredentialSource } from './cli/cli-credential-run';
+import type { CliModelRunOptions } from './cli/cli-model-options';
+import { createCodexLanguageModel } from './cli/codex-language-model';
 
 /** Node's fetch otherwise gives up after 300s without response headers, which a non-streaming local model can exceed. */
 const customEndpointDispatcher = new Agent({
@@ -37,9 +41,14 @@ export interface AIClientResult {
   modelOverridden?: boolean;
 }
 
-/** `baseUrl` is required on the custom arm so a custom connection can never dial a provider's public API. */
+/**
+ * `baseUrl` is required on the custom arm so a custom connection can never dial a provider's public API.
+ * The CLI arm carries a credential source, never a credential value: the model loads the credential
+ * on every call, so a model reused across batches always runs on the latest one.
+ */
 export type ProviderModelSpec =
   | { provider: AINativeProvider; model: string; apiKey: string }
+  | { provider: AICliProvider; model: string; credentialSource: CliCredentialSource; runOptions?: CliModelRunOptions }
   | {
       provider: AI_PROVIDER.custom;
       model: string;
@@ -74,6 +83,14 @@ export function createProviderModel(spec: ProviderModelSpec): LanguageModel {
         },
       }),
     });
+  }
+
+  if ('credentialSource' in spec) {
+    const params = { model: spec.model, credentialSource: spec.credentialSource, runOptions: spec.runOptions };
+
+    return spec.provider === AI_PROVIDER.claudeCode
+      ? createClaudeCodeLanguageModel(params)
+      : createCodexLanguageModel(params);
   }
 
   const { provider, model, apiKey } = spec;

@@ -14,6 +14,8 @@ const schema = z.object({
     baseUrl: baseUrlField.optional(),
     reasoningEffort: reasoningEffortField.optional().nullable(),
     apiKey: apiKeyField.optional().nullable(),
+    // CLI providers: re-authenticates with a finished sign-in session
+    cliAuthSessionId: z.uuid().optional(),
   }),
 });
 

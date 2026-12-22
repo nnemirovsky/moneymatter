@@ -5,6 +5,7 @@ import {
   CONNECTION_DEFAULT_MODEL_VALUE,
   buildConnectionModelOptions,
   findSelectedConnectionModelOption,
+  formatConnectionModelName,
 } from './connection-model-options';
 
 const OLLAMA = { provider: AI_PROVIDER.custom, model: 'llama3.2' } as const;
@@ -68,5 +69,18 @@ describe('findSelectedConnectionModelOption', () => {
 
   it('selects nothing for a model that is not offered', () => {
     expect(findSelectedConnectionModelOption({ options, modelId: 'missing' })).toBeNull();
+  });
+});
+
+describe('formatConnectionModelName', () => {
+  it('names a model the provider serves as the provider names it', () => {
+    expect(formatConnectionModelName({ provider: AI_PROVIDER.openai, model: 'gpt-4.1' })).toBe('gpt-4.1');
+  });
+
+  it('names a subscription model by its curated label', () => {
+    const label = formatConnectionModelName({ provider: AI_PROVIDER.claudeCode, model: 'haiku' });
+
+    expect(label).not.toBe('');
+    expect(label).toMatch(/Haiku/);
   });
 });
