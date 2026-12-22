@@ -319,6 +319,9 @@ const applyCategorizationResults = withTransaction(async function ({
  * Rows the AI declined get the run's stamp too — with `skipReason` and the category
  * untouched — so later runs stop paying tokens for rows the model already refused to
  * decide. Re-checks `candidateWhere` for the same mid-run-edit reason as above.
+ *
+ * `silent` leaves `updatedAt` alone: nothing the owner sees on the row changes, and a chat card
+ * that lists the row would otherwise be refused as stale on its first Approve.
  */
 async function applySkipStamps({
   skips,
@@ -356,6 +359,7 @@ async function applySkipStamps({
         access: 'unscoped-internal',
         balanceAdjustments: 'include',
         where: { ...candidateWhere, id: transactionIds },
+        silent: true,
       }),
     ),
   );

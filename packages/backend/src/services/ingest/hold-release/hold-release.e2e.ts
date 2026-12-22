@@ -120,6 +120,21 @@ const push = ({
     },
   });
 
+/** The card once two reads a second apart show the same revision: its background refreshes have landed. */
+const settledCard = async ({ proposalId }: { proposalId: string }): Promise<ChatProposalCard> => {
+  let card = await helpers.getChatProposal({ proposalId, raw: true });
+  await until(
+    async () => {
+      const previous = card.revision;
+      card = await helpers.getChatProposal({ proposalId, raw: true });
+      return card.revision === previous;
+    },
+    { timeout: 20_000, interval: 1_000 },
+  );
+
+  return card;
+};
+
 const inboxCards = async ({ toolName }: { toolName: string }): Promise<ChatProposalCard[]> => {
   const threads = (await helpers.listChatThreads({ raw: true })).threads.filter(
     (thread) => thread.kind === 'automationInbox',
@@ -379,8 +394,9 @@ describe('a hold and its release', () => {
     expect(question!.status).toBe('pending');
     expect(await droppedNotices()).toHaveLength(0);
 
-    // The new row is still refined after the card is posted; the card follows it, so the first Approve works.
-    const current = await helpers.getChatProposal({ proposalId: question!.id, raw: true });
+    // The new row is still refined after the card is posted, and the card follows it a moment later. Once it has
+    // settled, the first Approve works.
+    const current = await settledCard({ proposalId: question!.id });
     const approved = await helpers.approveChatProposal({
       proposalId: current.id,
       payload: { revision: current.revision, confirmation: current.confirmation.phrase },
