@@ -8,30 +8,28 @@ const BODY = { amount: 10, merchant: 'Test', card: 'Test card', idempotencyKey: 
 
 describe('ingest tokens are not sessions', () => {
   describe('a minted token presented to a session route', () => {
-    const credentials = [
-      { label: 'Authorization: Bearer', headers: (secret: string) => ingestHelpers.bearer({ secret }) },
-      { label: 'x-api-key', headers: (secret: string) => ({ 'x-api-key': secret }) },
-    ];
-    const routes = [
-      { method: 'get', url: '/user' },
-      { method: 'post', url: '/transactions' },
+    const asBearer = (secret: string) => ingestHelpers.bearer({ secret });
+    const asApiKey = (secret: string) => ({ 'x-api-key': secret });
+    // `GET /user` takes no bearer token at all, so it answers 403 before it reads the token.
+    const cases = [
+      { label: 'Authorization: Bearer', headers: asBearer, method: 'get', url: '/user', status: 403 },
+      { label: 'Authorization: Bearer', headers: asBearer, method: 'post', url: '/transactions', status: 401 },
+      { label: 'x-api-key', headers: asApiKey, method: 'get', url: '/user', status: 401 },
+      { label: 'x-api-key', headers: asApiKey, method: 'post', url: '/transactions', status: 401 },
     ] as const;
 
-    it.each(credentials.flatMap((credential) => routes.map((route) => ({ ...credential, ...route }))))(
-      '$label on $method $url answers 401',
-      async ({ headers, method, url }) => {
-        const { secret } = await ingestHelpers.createTestIngestToken();
+    it.each(cases)('$label on $method $url answers $status', async ({ headers, method, url, status }) => {
+      const { secret } = await ingestHelpers.createTestIngestToken();
 
-        const res = await ingestHelpers.requestWithoutSession({
-          method,
-          url,
-          headers: headers(secret),
-          body: method === 'post' ? {} : undefined,
-        });
+      const res = await ingestHelpers.requestWithoutSession({
+        method,
+        url,
+        headers: headers(secret),
+        body: method === 'post' ? {} : undefined,
+      });
 
-        expect(res.status).toBe(401);
-      },
-    );
+      expect(res.status).toBe(status);
+    });
 
     it('accepts the session cookie on the same route (control for the refusals above)', async () => {
       const res = await helpers.getUserInfo({ raw: false });

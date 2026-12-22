@@ -239,16 +239,16 @@ describe('Matched rows over their lifetime', () => {
       const bankRowId = (await listRows({ accountId })).find((row) => row.originalId === 'bank_33')!.id as RecordId;
       const { currentBalance } = await helpers.readAccount({ accountId });
 
-      const refused = [
-        {
-          name: 'manual survivor over a bank row',
-          request: helpers.reconciliationMerge({ transactionIds: [typed.id, bankRowId], survivorId: typed.id }),
-        },
-        { name: 'row on a manual account', request: helpers.reconciliationRemove({ transactionIds: [elsewhere.id] }) },
-      ];
-      for (const c of refused) {
-        expect({ case: c.name, status: (await c.request).statusCode }).toEqual({ case: c.name, status: 422 });
-      }
+      const manualSurvivor = await helpers.reconciliationMerge({
+        transactionIds: [typed.id, bankRowId],
+        survivorId: typed.id,
+      });
+      expect(manualSurvivor.statusCode).toBe(422);
+
+      // On a manual account the rows are the balance, so removing one takes its amount out.
+      const manualBalance = (await helpers.readAccount({ accountId: manualAccount.id })).currentBalance;
+      await helpers.reconciliationRemove({ transactionIds: [elsewhere.id], raw: true });
+      expect((await helpers.readAccount({ accountId: manualAccount.id })).currentBalance).toBe(manualBalance + 5);
 
       await helpers.reconciliationMerge({ transactionIds: [typed.id, bankRowId], survivorId: bankRowId, raw: true });
       await helpers.reconciliationMerge({ transactionIds: [twinA.id, twinB.id], survivorId: twinA.id, raw: true });

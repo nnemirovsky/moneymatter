@@ -259,8 +259,11 @@ export function fakeInvoiceAnswer({
       totalAmount,
       currencyCode,
       issueDate,
+      issueTime: null,
       invoiceNumber,
       invoiceUrl,
+      payeeName: null,
+      categoryName: null,
     },
   };
 }

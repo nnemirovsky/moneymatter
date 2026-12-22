@@ -255,8 +255,8 @@ describe('Duplicate suggestions', () => {
         const stored = await readSuggestions();
         expect(stored).toHaveLength(1);
         expect(stored[0]).toMatchObject({ status: 'stale' });
-        // The foreign key nulled the deleted side and kept the other.
-        expect([stored[0]!.transactionId, stored[0]!.candidateId].filter(Boolean)).toEqual([ingestId]);
+        // The deleted row sits in the trash, so the pair keeps both ids.
+        expect([stored[0]!.transactionId, stored[0]!.candidateId].toSorted()).toEqual([typedId, ingestId].toSorted());
         expect(stored[0]!.resolvedAt).toBeInstanceOf(Date);
       });
 
