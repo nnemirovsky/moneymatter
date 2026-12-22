@@ -60,6 +60,19 @@ describe('createTextPolicy', () => {
     ]);
   });
 
+  it('serves a CLI feed and an AI SDK feed with the same calls', async () => {
+    const aiSdk = setup();
+    const cli = setup();
+
+    for (const { policy } of [aiSdk, cli]) {
+      await policy.delta({ partId: 'p', delta: 'x' });
+      await policy.cardCreated();
+    }
+
+    expect(cli.events).toEqual(aiSdk.events);
+    expect(aiSdk.events.at(-1)).toEqual({ type: 'text.retracted', partIds: ['p'] });
+  });
+
   it('awaits an asynchronous emit in order', async () => {
     const order: string[] = [];
     const policy = createTextPolicy({

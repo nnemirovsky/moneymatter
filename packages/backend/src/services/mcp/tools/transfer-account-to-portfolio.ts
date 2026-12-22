@@ -1,5 +1,6 @@
-import { dateString, positiveAmountString, recordId } from '@common/lib/zod/custom-types';
+import { dateString, ianaTimeZone, positiveAmountString, recordId } from '@common/lib/zod/custom-types';
 import { accountToPortfolioTransfer } from '@services/investments/portfolios/transfers';
+import { getStoredTimezone } from '@services/user-settings/get-user-timezone';
 import { z } from 'zod';
 
 import { defineTool } from '../define-tool';
@@ -17,6 +18,9 @@ export const transferAccountToPortfolioTool = defineTool({
     amount: positiveAmountString().describe('Amount as a positive decimal string (e.g. "500.00")'),
     date: dateString().describe('Transfer date in YYYY-MM-DD format'),
     description: z.string().optional().describe('Optional note for the transfer'),
+    timeZone: ianaTimeZone()
+      .optional()
+      .describe("IANA zone to record on the transfer's transaction. Default: the user's own zone"),
   },
   run: async ({ userId, args }) => {
     const transfer = await accountToPortfolioTransfer({
@@ -26,6 +30,7 @@ export const transferAccountToPortfolioTool = defineTool({
       amount: args.amount,
       date: args.date,
       description: args.description ?? null,
+      timeZone: args.timeZone ?? (await getStoredTimezone({ userId })),
     });
 
     return slimPortfolioTransferForMcp(transfer);

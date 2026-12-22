@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { type RefundRole, loadRefundRecommendations, loadTransactions } from '@/api/transactions';
+import { viewingDayBoundIso } from '@/js/helpers/time-zone';
 import { VUE_QUERY_CACHE_KEYS } from '@/common/const';
 import ResponsiveDialog from '@/components/common/responsive-dialog.vue';
 import DateField from '@/components/fields/date-field.vue';
@@ -170,8 +171,8 @@ const fetchTransactions = ({
         isPlanned: false,
         includeRefundedAmount: true,
         noteSearch: search,
-        to: isDate(filter.end) ? filter.end!.toISOString() : undefined,
-        from: isDate(filter.start) ? filter.start!.toISOString() : undefined,
+        to: isDate(filter.end) ? viewingDayBoundIso({ date: filter.end!, edge: 'end' }) : undefined,
+        from: isDate(filter.start) ? viewingDayBoundIso({ date: filter.start!, edge: 'start' }) : undefined,
         amountGte: filter.amountGte ?? undefined,
         amountLte: filter.amountLte ?? undefined,
       },

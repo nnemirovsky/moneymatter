@@ -6,7 +6,8 @@ import {
   TRANSACTION_TYPES,
   isTwoLegTransfer,
 } from '@bt/shared/types';
-import { clearableRecordId, currencyCode, externalUrl, recordId } from '@common/lib/zod/custom-types';
+import { MIN_TRANSACTION_TIME } from '@common/lib/time-zones/resolve-time-input';
+import { clearableRecordId, currencyCode, externalUrl, ianaTimeZone, recordId } from '@common/lib/zod/custom-types';
 import { z } from 'zod';
 
 // Amount fields carry decimals (e.g. 100.50); services round them to the currency's decimals.
@@ -19,11 +20,7 @@ export const nonNegativeAmountSchema = () => z.number().nonnegative('Amount must
 // a fee that costs nothing, a split that holds no share of its parent.
 export const positiveAmountSchema = () => z.number().positive('Amount must be greater than 0');
 
-// A year below 2000 is always a fat-fingered date ("26" for 2026): no ledger
-// predates 2000, and such dates poison exchange-rate lookups.
-const MIN_TRANSACTION_TIME = new Date('2000-01-01T00:00:00.000Z');
-
-export const transactionTimeSchema = () =>
+const transactionTimeSchema = () =>
   z.iso.datetime({ message: 'Invalid ISO date string' }).refine((time) => new Date(time) >= MIN_TRANSACTION_TIME, {
     message: 'Transaction time cannot be before 2000-01-01',
   });
@@ -84,6 +81,7 @@ export const createTransactionBodyShape = {
   note: z.string().max(1000, 'The string must not exceed 1000 characters.').nullish(),
   ...transactionDetailFieldsSchema,
   time: transactionTimeSchema().optional(),
+  timeZone: ianaTimeZone().nullish(),
   transactionType: z.enum(TRANSACTION_TYPES),
   paymentType: z.enum(PAYMENT_TYPES).optional(),
   accountId: recordId(),
@@ -238,6 +236,7 @@ export const updateTransactionBodyShape = {
   note: z.string().max(1000, 'The string must not exceed 1000 characters.').nullish(),
   ...transactionDetailFieldsSchema,
   time: transactionTimeSchema().optional(),
+  timeZone: ianaTimeZone().nullish(),
   transactionType: z.enum(TRANSACTION_TYPES).optional(),
   paymentType: z.enum(PAYMENT_TYPES).optional(),
   accountId: recordId().optional(),

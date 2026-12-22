@@ -8,6 +8,7 @@
       </div>
       <NotificationChannelRows category="subscriptionReminders" />
       <NotificationChannelRows category="invitations" />
+      <NotificationChannelRows category="assistant" />
       <NotificationChannelRows category="appUpdates" />
     </SettingsSection>
 

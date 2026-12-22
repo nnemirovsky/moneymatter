@@ -16,6 +16,7 @@ import * as helpers from '@tests/helpers';
 import { useSelfHostWithoutServerAiKeys } from '@tests/helpers/ai-test-env';
 import { cardFor, proposalRefsIn, proposeCards, provisionDemoUser } from '@tests/helpers/chat-cards';
 import { failOnUnscriptedChatRequests } from '@tests/mocks/openai-compatible/chat-script';
+import { http, HttpResponse } from 'msw';
 
 useSelfHostWithoutServerAiKeys();
 failOnUnscriptedChatRequests();
@@ -480,6 +481,65 @@ describe('POST /chat/proposals/:id/approve', () => {
 
       expect(approved.statusCode).toBe(200);
       expect(await helpers.getTransactions({ raw: true })).toEqual([]);
+    });
+
+    it('needs an amber egress card to repeat its host', async () => {
+      const created = await helpers.createCustomCurrency({
+        payload: { code: 'XYZ', name: 'XYZ', decimals: 6, rate: { value: 1.5 } },
+      });
+      expect(created.statusCode).toBe(201);
+      global.mswMockServer.use(
+        http.get('https://rates.example.test/price/:code', () => HttpResponse.json({ data: { price: 1.5 } })),
+      );
+      const { cards } = await proposeCards({
+        turns: [
+          {
+            toolCalls: [
+              { id: 'call_find', name: 'find_capabilities', arguments: { query: 'set currency rate source' } },
+            ],
+          },
+          {
+            toolCalls: [
+              {
+                id: 'call_source',
+                name: 'set_currency_rate_source',
+                arguments: {
+                  code: 'XYZ',
+                  rateSource: 'http',
+                  config: {
+                    urlTemplate: 'https://rates.example.test/price/{code}?day={date}&quote={quote}',
+                    jsonPath: 'data.price',
+                    quoteCurrency: global.BASE_CURRENCY_CODE,
+                  },
+                },
+              },
+            ],
+          },
+          { text: 'Done.' },
+        ],
+      });
+      const card = cardFor({ cards, toolName: 'set_currency_rate_source' });
+      expect(card).toMatchObject({ egress: { host: 'rates.example.test' }, safe: false });
+
+      const missing = await helpers.approveChatProposal({ proposalId: card.id, payload: { revision: 1 } });
+      const plain = await helpers.approveChatProposal({
+        proposalId: card.id,
+        payload: { revision: 1, confirmation: 'confirm' },
+      });
+      const otherHost = await helpers.approveChatProposal({
+        proposalId: card.id,
+        payload: { revision: 1, confirmation: 'attacker.example' },
+      });
+      for (const refused of [missing, plain, otherHost]) expect(refused.statusCode).toBe(ERROR_CODES.ValidationError);
+      expect((await helpers.getChatProposal({ proposalId: card.id, raw: true })).status).toBe('pending');
+
+      const approved = await helpers.approveChatProposal({
+        proposalId: card.id,
+        payload: { revision: 1, confirmation: 'Rates.Example.test' },
+      });
+
+      expect(approved.statusCode).toBe(200);
+      expect(approved.body.response.card.status).toBe('applied');
     });
   });
 

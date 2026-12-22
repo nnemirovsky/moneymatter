@@ -1,8 +1,12 @@
 import { AMOUNT_FILTER_CURRENCY, SORT_DIRECTIONS, TRANSACTION_TYPES } from '@bt/shared/types';
+import { rangeBoundInputSchema } from '@common/lib/time-zones/resolve-time-input';
+import { resolveUserRangeBound } from '@common/lib/time-zones/resolve-user-time';
+import { localDay } from '@common/lib/time-zones/tz-options';
 import { recordId } from '@common/lib/zod/custom-types';
 import { toServiceFilters } from '@controllers/transactions.controller/transaction-filters';
 import { serializeTransactions } from '@root/serializers/transactions.serializer';
 import { getTransactions } from '@services/transactions/get-transactions';
+import { getUserTimezone } from '@services/user-settings/get-user-timezone';
 import { z } from 'zod';
 
 import { defineTool } from '../define-tool';
@@ -13,14 +17,15 @@ export const searchTransactionsTool = defineTool({
   toolset: 'core',
   access: 'read',
   description:
-    'Search and filter transactions. Returns transaction amount (original + base currency), category, account, payee (payeeId and payee { id, name }), note, date, type, and tags. Filter by payee with payeeIds (get_payees resolves a name to an id) and by planned state with isPlanned. Use date filters to limit results. Default: last 30 days, 50 items; future plans need a later endDate. Category/tag filters match split parts; matchedAmount is the matching part.',
+    "Search and filter transactions. Returns transaction amount (original + base currency), category, account, payee (payeeId and payee { id, name }), note, date, type, and tags. Filter by payee with payeeIds (get_payees resolves a name to an id) and by planned state with isPlanned. Use date filters to limit results. Default: last 30 days, 50 items; future plans need a later endDate. Category/tag filters match split parts; matchedAmount is the matching part. Transfers between the user's own accounts are returned too (transferNature other than not_transfer): they are not spending or income, so set excludeTransfers for such questions.",
   input: {
-    startDate: z.string().optional().describe('Start date (ISO 8601). Default: 30 days ago'),
-    endDate: z
-      .string()
+    startDate: rangeBoundInputSchema()
+      .optional()
+      .describe('Range start: date, wall time or ISO time. Default: 30 days ago'),
+    endDate: rangeBoundInputSchema()
       .optional()
       .describe(
-        'End date (ISO 8601). Default: now, which hides planned (future-dated) transactions. Set it to a future date to see upcoming plans',
+        'Range end: same; a date runs through its end. Default: now, which hides planned (future-dated) transactions. Set it to a future date to see upcoming plans',
       ),
     accountIds: z.array(recordId()).optional().describe('Filter by account IDs'),
     categoryIds: z.array(recordId()).optional().describe('Filter by category IDs'),
@@ -29,6 +34,10 @@ export const searchTransactionsTool = defineTool({
       .array(recordId())
       .optional()
       .describe('Filter by payee (merchant) IDs. Use get_payees to resolve a merchant name to its id'),
+    trackerIds: z
+      .array(recordId())
+      .optional()
+      .describe('Only transactions in these trackers (from get_trackers). Set startDate to cover the tracker period'),
     transactionType: z
       .enum([TRANSACTION_TYPES.income, TRANSACTION_TYPES.expense])
       .optional()
@@ -45,7 +54,10 @@ export const searchTransactionsTool = defineTool({
     limit: z.number().optional().describe('Max results (default: 50, max: 500)'),
     offset: z.number().optional().describe('Pagination offset (default: 0)'),
     order: z.enum(['asc', 'desc']).optional().describe('Sort order by date (default: desc)'),
-    excludeTransfers: z.boolean().optional().describe('Exclude transfer transactions'),
+    excludeTransfers: z
+      .boolean()
+      .optional()
+      .describe('Exclude transfer transactions. Set true for spending, income or "biggest transactions" questions'),
     excludeRefunds: z.boolean().optional().describe('Exclude refund transactions'),
     linkedAssetId: recordId().optional().describe('Only rows linked to this asset or vehicle account of yours'),
     isPlanned: z
@@ -57,11 +69,17 @@ export const searchTransactionsTool = defineTool({
   },
   run: async ({ userId, args }) => {
     const now = new Date();
-    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     const limit = Math.min(args.limit ?? 50, 500);
 
-    const startDate = args.startDate ?? thirtyDaysAgo.toISOString();
-    const endDate = args.endDate ?? now.toISOString();
+    // The default window is the last 30 days counted in the user's zone.
+    const startDate = await resolveUserRangeBound({
+      userId,
+      value: args.startDate ?? localDay({ zone: await getUserTimezone({ userId }), daysAgo: 30 }),
+      edge: 'start',
+    });
+    const endDate = args.endDate
+      ? await resolveUserRangeBound({ userId, value: args.endDate, edge: 'end' })
+      : now.toISOString();
 
     const filterParams = {
       ...toServiceFilters({
@@ -76,6 +94,7 @@ export const searchTransactionsTool = defineTool({
       categoryIds: args.categoryIds,
       tagIds: args.tagIds,
       payeeIds: args.payeeIds,
+      trackerIds: args.trackerIds,
       isPlanned: args.isPlanned,
       linkedAssetId: args.linkedAssetId,
       transactionType: args.transactionType as TRANSACTION_TYPES | undefined,

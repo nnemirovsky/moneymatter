@@ -13,6 +13,7 @@ import { BACKUP_TABLES, type BackupTableDef } from '../registry';
 import type { ArchiveAnalysis, TableColumnPlan } from './analyze-archive';
 import { buildInsertRecord, runBulkInsert } from './bulk-insert';
 import type { ParsedArchive } from './load-archive';
+import { buildNullOnRestoreOverrides } from './null-on-restore';
 import { type GuardedFk, buildGuardedReferenceMap, guardRowReferences } from './owned-reference-guard';
 import { remapEmbeddedReferences } from './remap-embedded-references';
 import { type CustomCurrencyDefinition } from './resolve-custom-currencies';
@@ -104,6 +105,9 @@ function buildRowOverrides({
 
   // A digest left pending in the archive was meant for the source instance; it never sends from a restore.
   if (def.fileName === 'watchlist-alerts') overrides.pendingEmailPayload = null;
+
+  // References to rows no backup carries (the chat cards) would point at nothing.
+  Object.assign(overrides, buildNullOnRestoreOverrides({ def, plan }));
 
   return overrides;
 }

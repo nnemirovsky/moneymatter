@@ -1,5 +1,5 @@
+import { recordId } from '@common/lib/zod/custom-types';
 import { deleteSplit } from '@services/transactions/splits/delete-split';
-import { z } from 'zod';
 
 import { defineTool } from '../define-tool';
 
@@ -10,7 +10,7 @@ export const deleteSplitTool = defineTool({
   description:
     'Delete a single split from a transaction by its split ID (UUID string). DESTRUCTIVE: the split amount returns to the primary category. Fails if the split has refunds targeting it.',
   input: {
-    splitId: z.string().describe('UUID of the split to delete'),
+    splitId: recordId().describe('UUID of the split to delete'),
   },
   run: ({ userId, args }) => deleteSplit({ splitId: args.splitId, userId }),
 });

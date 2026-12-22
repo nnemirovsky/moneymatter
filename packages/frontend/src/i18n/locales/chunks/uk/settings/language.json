@@ -14,6 +14,16 @@
         "requestNoteLink": "дошці пропозицій",
         "action": "Долучитися на Crowdin"
       },
+      "timeZone": {
+        "automatic": "Автоматично (пристрій): {zone}",
+        "clockLabel": "Годинник",
+        "clock": {
+          "automatic": "Автоматично (за мовою)",
+          "h23": "24-годинний",
+          "h12": "12-годинний"
+        },
+        "clockSaved": "Годинник оновлено"
+      },
       "region": {
         "title": "Регіон"
       }

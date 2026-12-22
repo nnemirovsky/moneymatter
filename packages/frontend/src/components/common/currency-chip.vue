@@ -5,6 +5,7 @@ defineProps<{ code: string }>();
 <template>
   <span
     class="border-border text-muted-foreground shrink-0 rounded-[5px] border px-1.5 py-px text-[10.5px] font-bold tracking-wider tabular-nums"
+    data-testid="currency-chip"
   >
     {{ code }}
   </span>

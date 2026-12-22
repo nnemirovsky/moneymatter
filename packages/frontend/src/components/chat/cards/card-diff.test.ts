@@ -1,7 +1,7 @@
 import type { ChatCardField } from '@bt/shared/types';
 import { describe, expect, it } from 'vitest';
 
-import { buildCardRows } from './card-diff';
+import { buildCardRows, hasOldValue } from './card-diff';
 import { buildCard } from './card-test-fixtures';
 
 const field = (overrides: Partial<ChatCardField> & { path: string }): ChatCardField => ({
@@ -18,7 +18,7 @@ const entityField = ({
   namesRecord,
 }: {
   path: string;
-  kind: 'transaction' | 'account' | 'payee' | 'category';
+  kind: 'transaction' | 'account' | 'payee' | 'category' | 'notificationSource';
   id: string;
   namesRecord?: true;
 }) =>
@@ -122,6 +122,12 @@ describe('buildCardRows', () => {
       ['tagIds', 'added'],
       ['description', 'added'],
     ]);
+  });
+
+  it('counts an old retention of "never" as a real value', () => {
+    expect(hasOldValue({ field: field({ path: 'retentionDays', value: 30, before: null }) })).toBe(true);
+    expect(hasOldValue({ field: field({ path: 'note', value: 'x', before: null }) })).toBe(false);
+    expect(hasOldValue({ field: field({ path: 'amount', value: 30 }) })).toBe(false);
   });
 
   it('shows the record plainly when nothing changes, as a delete card does', () => {
@@ -266,6 +272,35 @@ describe('buildCardRows', () => {
     });
 
     expect(buildCardRows({ card }).filter((row) => row.field.path === 'accountId')).toHaveLength(1);
+  });
+
+  it('shows the source a notification source card concerns from its naming argument, in place of the name text row', () => {
+    const card = buildCard({
+      kind: 'update',
+      entity: 'notificationSource',
+      source: { appName: 'Example Notes', bundleId: null, sender: 'ExampleSender', iconUrl: null },
+      target: [field({ path: 'name', value: 'Example Notes · ExampleSender' })],
+      fields: [
+        entityField({ path: 'sourceId', kind: 'notificationSource', id: 's1', namesRecord: true }),
+        field({ path: 'mode', value: 'approved', before: 'pending' }),
+      ],
+    });
+
+    expect(buildCardRows({ card }).map((row) => row.field.path)).toEqual(['sourceId', 'mode']);
+  });
+
+  it('keeps the name row of a notification source card that carries no source', () => {
+    const card = buildCard({
+      kind: 'update',
+      entity: 'notificationSource',
+      target: [field({ path: 'name', value: 'Example Notes' })],
+      fields: [
+        entityField({ path: 'sourceId', kind: 'notificationSource', id: 's1', namesRecord: true }),
+        field({ path: 'mode', value: 'approved', before: 'pending' }),
+      ],
+    });
+
+    expect(buildCardRows({ card }).map((row) => row.field.path)).toEqual(['name', 'mode']);
   });
 
   it('leaves a field the card keeps as it was untinted, an empty note staying empty included', () => {

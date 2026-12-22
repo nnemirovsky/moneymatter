@@ -1,5 +1,5 @@
+import { viewingDayBoundIso } from '@/js/helpers/time-zone';
 import { TRACKER_AI_DEFAULT_PRE_WINDOW_DAYS, type TrackerAiPreWindowDays } from '@bt/shared/types';
-import { endOfDay, startOfDay } from 'date-fns';
 import { xor } from 'lodash-es';
 
 interface TrackerFormValues {
@@ -20,8 +20,8 @@ export const buildTrackerDates = ({
   startDate,
   endDate,
 }: Pick<TrackerFormValues, 'startDate' | 'endDate'>): Pick<TrackerPayload, 'startDate' | 'endDate'> => ({
-  startDate: startDate ? startOfDay(startDate).toISOString() : null,
-  endDate: endDate ? endOfDay(endDate).toISOString() : null,
+  startDate: startDate ? viewingDayBoundIso({ date: startDate, edge: 'start' }) : null,
+  endDate: endDate ? viewingDayBoundIso({ date: endDate, edge: 'end' }) : null,
 });
 
 /** Anything but a positive finite number clears the limit (`null`). */

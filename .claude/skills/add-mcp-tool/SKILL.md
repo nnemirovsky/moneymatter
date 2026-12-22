@@ -31,7 +31,7 @@ createMcpServer({ toolsets }) (packages/backend/src/services/mcp/server.ts)
 `registerDefinedTool` (`define-tool.ts`) runs the guards, in this fixed order, then wraps the result:
 
 ```
-getUserId → requireScope(finance:<access>) [write/delete] → requireFeature [feature] → assertBaseCurrencyUnlocked [lock] → trackMcpToolUsed → run → jsonContent({ data })
+getUserId → requireScope(finance:<access>) [write/delete, `allowReadOnly`] → requireFeature [feature] → assertBaseCurrencyUnlocked [lock] → trackMcpToolUsed → run → jsonContent({ data })
 ```
 
 It also appends ` Requires finance:<access> scope.` to the description (plus the `conditionalDelete` path), wraps `input` in `z.strictObject` (built once per def) and sets `readOnlyHint: true` on reads and `destructiveHint: true` on deletes; writes leave `destructiveHint` unset, which the spec reads as destructive.
@@ -80,13 +80,14 @@ Rules:
 - `run` gets `{ userId, args, extra }` and returns the data; never call `jsonContent`, `getUserId`, `requireScope`, `requireFeature`, `assertBaseCurrencyUnlocked` or `trackMcpToolUsed` for the def's own guards. Money instances serialize to decimals via `toJSON()`.
 - `description` leaves out the `Requires finance:X scope.` sentence; it is appended from `access`. Its first sentence must stand alone: it is what the server card and the skill tables show.
 - Argument checks go in `validate({ args })`: REST schema re-parses with refines, rules across fields, refusals that throw. It is pure (no guards, no I/O), runs after the guards and before `run`, and returns what `run` receives as `args`. The in-app chat runs it on a proposed call before the user approves the card, so a write or delete tool keeps no argument check in `run` (`tool-validate-drift`). Checks that are not about the arguments stay at the top of `run`: a conditional scope (`if (args.force) requireScope({ extra, scope: 'finance:delete' })`), `assertNotDemoUser({ extra })`, and anything that reads the database.
-- Use `z.enum([...])` for enum args. Dates come in as ISO strings; convert with `new Date(args.date)` if the service expects a `Date`.
+- Every record id is `recordId()`, never `z.string()` (`tools/record-id-inputs.unit.ts` lists the ids that are not record uuids).
+- Use `z.enum([...])` for enum args. A ledger time is `timeInputSchema()` with an optional `timeZone` (`ianaTimeZone()`), resolved in `run` by `resolveUserTimeInput`; range bounds are `rangeBoundInputSchema()`, resolved by `resolveUserRangeBound(s)`. Neither asks the model for UTC ("Times and zones" in `.claude/docs/backend-conventions.md`). When a REST schema has to check the resolved bounds, `validate` checks them with a UTC pass and `run` resolves them in the user's zone.
 
 ### Naming, access and guards
 
 - **Names:** read tools start with `get_`, `list_`, `search_` or `preview_` and have `access: 'read'`; nothing else does (the `/mcp` route already requires `finance:read`).
 - **Access:** `'write'` is the default. `delete_*` tools, and tools that permanently remove data without `delete_` in the name (`merge_payees`, `bulk_delete_*`), use `'delete'`, and the name goes into `DESTRUCTIVE_TOOLS` in `tool-scopes-drift.unit.ts` when it lacks the prefix. A soft delete that a restore tool undoes is `'write'`. A tool whose delete path is optional (`ignore_payee_name` with `force`) is `'write'`, checks `finance:delete` in `run`, names that path in `conditionalDelete` (`'with force'`), and goes into `CONDITIONAL_DELETE_TOOLS`.
-- **Read-only and demo users:** the scope check rejects both, on every write and delete tool.
+- **Read-only and demo users:** the scope check rejects both, on every write and delete tool. The only exception is a tool on a route that `enforceReadOnly` lets through (`READ_ONLY_ROUTES` and `READ_ONLY_ROUTE_PATTERNS` in `middlewares/entitlements.ts`) and that has no `blockDemoUsers`: it sets `allowReadOnly: true`, with the route in a comment above it, and goes into `READ_ONLY_ROUTE_TOOLS` in `tool-scopes-drift.unit.ts`, so the exemption cannot spread.
 - **Base-currency lock:** `lock` defaults to `access !== 'read'` and follows the REST route's `checkBaseCurrencyLock`, not the tool's name. Set it only to override the default, with the route in a comment above it: `lock: false` for a write whose route has no lock (`delete_attachment`), `lock: true` for a read whose route carries it (`preview_transaction_automation`).
 - **Feature gates:** `feature` where the route has `requireFeature`. Every budget-plan write needs `FEATURES.budget_plan` except `delete_budget_plan`, and goal writes need `FEATURES.goals`.
 
@@ -130,7 +131,7 @@ const result = await tool.handler(
 For every tool, cover:
 
 - the input schema accepts a valid input and rejects an invalid one (`tool.config.inputSchema!.safeParse(...)`; `.shape` for its keys);
-- a write tool throws without its scope, while the lock is set (unless exempt), without the feature when gated, and when its limiter refuses, with the service mock not called, and for a read-only user;
+- a write tool throws without its scope, while the lock is set (unless exempt), without the feature when gated, and when its limiter refuses, with the service mock not called, and for a read-only user (a tool with `allowReadOnly` passes for one);
 - the handler calls the service with `userId` and the mapped arguments, and returns its result.
 
 Run the gate:
@@ -206,6 +207,8 @@ Delegate to the `linter` subagent. Existing MCP tool files may show 4 `TS1005`-s
 - **Gated write with a REST re-parse**: `tools/update-budget-plan-group.ts`
 - **Lock-exempt write**: `tools/create-attachment-upload-url.ts`, `tools/delete-attachment.ts`
 - **Lock-guarded read**: `tools/preview-transaction-automation.ts`
+- **Write open to a read-only user**: `tools/mark-notifications-read.ts`
+- **Ledger time and zone**: `tools/create-transaction.ts`
 - **Conditional delete scope**: `tools/ignore-payee-name.ts`
 
 Helpers `run` may still use from `./helpers`: `requireScope` (conditional scopes only), `assertNotDemoUser`, `goalsForMcp`.

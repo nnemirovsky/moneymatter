@@ -1,3 +1,4 @@
+import { localDay } from '@common/lib/time-zones/tz-options';
 import { getBalanceHistoryReport } from '@services/stats/reports/balance-history.report';
 import { getCombinedBalanceHistoryReport } from '@services/stats/reports/combined-balance-history.report';
 import { getUserTimezone } from '@services/user-settings/get-user-timezone';
@@ -17,15 +18,15 @@ export const getBalanceHistoryTool = defineTool({
     accountId: z.uuid().optional().describe('Specific account ID. Omit for combined balance across all accounts.'),
   },
   run: async ({ userId, args }) => {
-    const now = new Date();
-    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const from = args.startDate ?? thirtyDaysAgo.toISOString();
-    const to = args.endDate ?? now.toISOString();
+    // Defaults are calendar days in the user's zone.
+    const timezone = await getUserTimezone({ userId });
+    const from = args.startDate ?? localDay({ zone: timezone, daysAgo: 30 });
+    const to = args.endDate ?? localDay({ zone: timezone });
 
     if (args.accountId) {
       return getBalanceHistoryReport({ userId, accountId: args.accountId, from, to });
     }
 
-    return getCombinedBalanceHistoryReport({ userId, from, to, timezone: await getUserTimezone({ userId }) });
+    return getCombinedBalanceHistoryReport({ userId, from, to, timezone });
   },
 });

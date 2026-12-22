@@ -1,3 +1,5 @@
+import { rangeBoundInputSchema } from '@common/lib/time-zones/resolve-time-input';
+import { resolveUserRangeBounds } from '@common/lib/time-zones/resolve-user-time';
 import { serializeTransaction } from '@root/serializers/transactions.serializer';
 import { bulkScanTransferRecommendations } from '@services/transactions/transactions-linking/bulk-scan-transfer-recommendations.service';
 import {
@@ -22,8 +24,12 @@ export const listTransferSuggestionsTool = defineTool({
   // Restates the REST body fields so the SDK can publish them; run validates with the REST
   // schema, and a unit test keeps the two key sets equal.
   input: {
-    from: z.string().describe('Start of the period (ISO 8601 datetime, e.g. 2026-09-01T00:00:00Z)'),
-    to: z.string().describe('End of the period (ISO 8601 datetime). Must not precede from'),
+    from: rangeBoundInputSchema().describe(
+      "Start of the period: a date (2026-09-01, day start, user's zone), a wall time or ISO time",
+    ),
+    to: rangeBoundInputSchema().describe(
+      "End of the period: a date (2026-09-30, day end, user's zone), a wall time or ISO time. Must not precede from",
+    ),
     limit: z
       .number()
       .int()
@@ -45,7 +51,9 @@ export const listTransferSuggestionsTool = defineTool({
       .describe('Leave out matches scoring below this, 0 to 100 (default 50, the lowest score a scan offers)'),
   },
   run: async ({ userId, args }) => {
-    const body = bulkScanBodySchema.parse(args);
+    const body = bulkScanBodySchema.parse(
+      await resolveUserRangeBounds({ userId, args, startKey: 'from', endKey: 'to' }),
+    );
     const { total, items } = await bulkScanTransferRecommendations({ userId, ...body });
 
     const serialized = items.map((item) => ({

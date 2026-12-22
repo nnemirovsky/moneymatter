@@ -1,5 +1,5 @@
 import { BULK_UPDATE_TAG_MODES } from '@bt/shared/types';
-import { clearableRecordId, recordId } from '@common/lib/zod/custom-types';
+import { clearableRecordId, ianaTimeZone, recordId } from '@common/lib/zod/custom-types';
 import { bulkUpdate } from '@services/transactions/bulk-update';
 import { z } from 'zod';
 
@@ -10,7 +10,7 @@ export const bulkUpdateTransactionsTool = defineTool({
   toolset: 'core',
   access: 'write',
   description:
-    'Update multiple transactions at once. Provide transactionIds plus at least one of categoryId, tagIds, note, payeeId (null clears the payee), or excludeFromStats. Tags can be added to, removed from, or replaced on all specified transactions.',
+    'Update multiple transactions at once. Provide transactionIds plus at least one of categoryId, tagIds, note, payeeId (null clears the payee), excludeFromStats, or timeZone (null clears the zone). Tags can be added to, removed from, or replaced on all specified transactions.',
   input: {
     transactionIds: z.array(recordId()).min(1).describe('IDs of transactions to update'),
     categoryId: recordId().optional().describe('New category ID to assign to all transactions'),
@@ -23,6 +23,12 @@ export const bulkUpdateTransactionsTool = defineTool({
     payeeId: clearableRecordId().describe(
       'ID of an existing payee to link to all transactions (from get_payees). Pass null to clear the payee',
     ),
+    timeZone: ianaTimeZone()
+      .nullable()
+      .optional()
+      .describe(
+        'IANA zone (Asia/Tbilisi) recorded on every row; UTC offset is computed at its own time per row. null clears',
+      ),
     excludeFromStats: z
       .boolean()
       .optional()
@@ -38,5 +44,6 @@ export const bulkUpdateTransactionsTool = defineTool({
       note: args.note,
       payeeId: args.payeeId,
       excludeFromStats: args.excludeFromStats,
+      timeZone: args.timeZone,
     }),
 });

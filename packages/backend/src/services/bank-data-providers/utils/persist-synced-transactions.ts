@@ -5,10 +5,12 @@ import { findOneTransaction } from '@models/transactions-query';
 import { getUserDefaultCategory } from '@models/users.model';
 import { createTransaction } from '@services/transactions';
 import { accountHasPlannedRows } from '@services/transactions/planned-matching';
+import { getStoredTimezone } from '@services/user-settings/get-user-timezone';
 import { Sequelize } from 'sequelize';
 
 import type { SyncedTransactionRow } from '../types';
 import { notifyPlannedConfirmations } from './notify-planned-confirmations';
+import { bankSyncRecordedZone } from './recorded-zone';
 
 /**
  * Persists rows in the given order, so callers must pass them oldest first. `matchPlanned`
@@ -37,6 +39,10 @@ export const persistSyncedTransactions = async ({
   let mergedIntoPlannedCount = 0;
   let skippedPreLinkCount = 0;
   const canMatchPlanned = matchPlanned && (await accountHasPlannedRows({ accountId: account.id }));
+
+  // Every row of this call is judged against one moment and one stored zone.
+  const syncedAt = new Date();
+  const userZone = await getStoredTimezone({ userId });
 
   // Lookups stay per row: a provider may repeat an originalId within one batch,
   // and the repeat is dropped only because it sees the row just created.
@@ -87,6 +93,7 @@ export const persistSyncedTransactions = async ({
       externalReference: row.externalReference,
       amount: signedAmount.abs(),
       time: row.time,
+      ...bankSyncRecordedZone({ time: row.time, syncedAt, userZone }),
       externalData: row.externalData,
       commissionRate: Money.zero(),
       cashbackAmount: Money.zero(),

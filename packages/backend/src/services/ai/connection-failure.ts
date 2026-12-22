@@ -158,6 +158,17 @@ export async function markConnectionRejected({
   return suspendDeadServerKey({ aiClient, message });
 }
 
+/**
+ * A subscription or workspace with no credits left. The connection itself is fine (the sign-in and the model
+ * worked), so nothing is flagged: the fix is to top up the subscription or use another connection.
+ */
+export function describeQuotaExhausted({ aiClient }: { aiClient: AIClientResult }): string {
+  const cliProvider = asAiCliProvider({ provider: aiClient.provider });
+  if (!cliProvider) return t({ key: 'importExport.aiQuotaExhaustedAccount' });
+
+  return t({ key: 'importExport.aiQuotaExhaustedSubscription', variables: { label: CLI_PROVIDER_LABEL[cliProvider] } });
+}
+
 /** `YYYY-MM-DD HH:mm UTC`: the message has no request locale or timezone to format against. */
 function formatResetTime({ resetsAt }: { resetsAt: unknown }): string | null {
   if (typeof resetsAt !== 'string') return null;

@@ -73,7 +73,7 @@
             </template>
 
             <div
-              v-if="connectionRows.length"
+              v-if="connectionRows.length || isApplePaySetUp"
               class="border-border/60 bg-card divide-border/60 divide-y overflow-hidden rounded-xl border"
             >
               <BankConnectionRow
@@ -82,6 +82,11 @@
                 :connection="row.connection"
                 :accounts="row.accounts"
                 :folder-group-names="folderGroupNames"
+              />
+              <IosAutomationConnectionRow
+                v-if="isApplePaySetUp"
+                :linked-cards-count="applePayLinkedCardsCount"
+                :waiting-count="applePayWaitingCount"
               />
             </div>
             <p v-else class="text-muted-foreground px-1 py-2 text-sm">{{ $t('accounts.noBanksConnected') }}</p>
@@ -236,6 +241,8 @@ import { collectGroupAccounts, flattenAccounts } from '@/components/sidebar/acco
 import { useAccountGroupsQuery } from '@/composable/data-queries/account-groups';
 import { useBaseBalanceTotals } from '@/composable/use-base-balance-totals';
 import { useProjectedBalance } from '@/composable/use-projected-balance';
+import IosAutomationConnectionRow from '@/pages/accounts/integrations/ios-automation/components/ios-automation-connection-row.vue';
+import { useIosAutomationStatus } from '@/pages/accounts/integrations/ios-automation/composables/use-ios-automation-status';
 import AddIntegrationDialog from '@/pages/accounts/integrations/components/add-integration-dialog.vue';
 import { useAccountsStore } from '@/stores';
 import {
@@ -292,6 +299,12 @@ const { data: bankConnections, isFetched: isConnectionsFetched } = useQuery({
   staleTime: Infinity,
   placeholderData: [] as BankConnection[],
 });
+
+const {
+  isSetUp: isApplePaySetUp,
+  linkedCardsCount: applePayLinkedCardsCount,
+  waitingCount: applePayWaitingCount,
+} = useIosAutomationStatus();
 
 const { baseCurrencyCode, includeCreditLimit, sumBaseBalance } = useBaseBalanceTotals();
 

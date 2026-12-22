@@ -4,7 +4,7 @@ import { logger } from '@js/utils/logger';
 import SubscriptionPeriods from '@models/subscription-periods.model';
 import Subscriptions from '@models/subscriptions.model';
 import { isBaseCurrencyChangeLocked } from '@services/currencies/base-currency-lock';
-import { getUserTimezones } from '@services/user-settings/get-user-timezone';
+import { getStoredTimezone, getUserTimezones } from '@services/user-settings/get-user-timezone';
 import { Op } from 'sequelize';
 
 import { markPeriodPaid } from './mark-period-paid';
@@ -79,7 +79,7 @@ export async function processAutoRecordPeriods(): Promise<ProcessResult> {
 
     const timezone = timezones.get(subscription.userId)!;
     const today = toZonedDateString({ date: now, timezone });
-
+    const recordedTimeZone = await getStoredTimezone({ userId: subscription.userId });
     for (const period of subscription.periods) {
       if (period.dueDate > today) continue;
       try {
@@ -90,6 +90,8 @@ export async function processAutoRecordPeriods(): Promise<ProcessResult> {
           createTransaction: true,
           // Dated at the dueDate rather than "now", so history reads the way the user scheduled it.
           time: dateOnlyToInstant({ day: period.dueDate, timezone }),
+          // The zone the day was read in; none when the user has no setting.
+          timeZone: recordedTimeZone,
         });
         booked += 1;
       } catch (error) {

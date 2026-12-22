@@ -1,3 +1,4 @@
+import { resolveUserRangeBounds } from '@common/lib/time-zones/resolve-user-time';
 import { recordId } from '@common/lib/zod/custom-types';
 import { bulkDelete } from '@services/transactions/bulk-delete';
 import { resolveBulkTargetIds } from '@services/transactions/matching-transactions';
@@ -5,6 +6,29 @@ import { z } from 'zod';
 
 import { defineTool } from '../define-tool';
 import { hasNarrowingFilter, parseBulkTarget, transactionFilterInput } from './transaction-filter-input';
+
+const toBulkDeleteTarget = ({
+  args,
+}: {
+  args: { transactionIds?: string[]; filters?: unknown; excludedIds?: string[] };
+}) => {
+  const target = parseBulkTarget({
+    transactionIds: args.transactionIds,
+    filters: args.filters,
+    excludedIds: args.excludedIds,
+  });
+
+  // REST accepts `filters: {}`, which selects everything the caller owns. For an AI client that
+  // is one forgotten argument away from wiping the account, so MCP requires a filter that
+  // restricts the selection once the REST schema has normalised it, not just a key that is present.
+  if (target.selection && !hasNarrowingFilter({ filters: target.selection.filters })) {
+    throw new Error(
+      'Refusing to delete without a narrowing filter: empty filters would select every transaction you own. Give at least one filter (a date range, account, category, …) or explicit transactionIds',
+    );
+  }
+
+  return target;
+};
 
 export const bulkDeleteTransactionsTool = defineTool({
   name: 'bulk_delete_transactions',
@@ -34,24 +58,14 @@ export const bulkDeleteTransactionsTool = defineTool({
       ),
   },
   validate: ({ args }) => {
-    const target = parseBulkTarget({
-      transactionIds: args.transactionIds,
-      filters: args.filters,
-      excludedIds: args.excludedIds,
-    });
-
-    // REST accepts `filters: {}`, which selects everything the caller owns. For an AI client that
-    // is one forgotten argument away from wiping the account, so MCP requires a filter that
-    // restricts the selection once the REST schema has normalised it, not just a key that is present.
-    if (target.selection && !hasNarrowingFilter({ filters: target.selection.filters })) {
-      throw new Error(
-        'Refusing to delete without a narrowing filter: empty filters would select every transaction you own. Give at least one filter (a date range, account, category, …) or explicit transactionIds',
-      );
-    }
-
-    return target;
+    toBulkDeleteTarget({ args });
+    return args;
   },
-  run: async ({ userId, args: target }) => {
+  run: async ({ userId, args }) => {
+    // A date-only bound means the whole day in the user's zone, which `validate` cannot know.
+    const filters =
+      args.filters && (await resolveUserRangeBounds({ userId, args: args.filters, startKey: 'from', endKey: 'to' }));
+    const target = toBulkDeleteTarget({ args: { ...args, filters } });
     const transactionIds = await resolveBulkTargetIds({ userId, ...target });
     return bulkDelete({ userId, transactionIds });
   },

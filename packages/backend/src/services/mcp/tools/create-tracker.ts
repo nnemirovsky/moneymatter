@@ -4,6 +4,8 @@ import {
   TRACKER_AI_DESCRIPTION_MAX_LENGTH,
   TRACKER_AI_PRE_WINDOW_DAYS,
 } from '@bt/shared/types';
+import { normalizeRangeBounds, rangeBoundInputSchema } from '@common/lib/time-zones/resolve-time-input';
+import { resolveUserRangeBounds } from '@common/lib/time-zones/resolve-user-time';
 import { createTrackerBodySchema, createTrackerBodyShape } from '@controllers/trackers/shared-schemas';
 import { smartTrackingFieldsShape } from '@controllers/trackers/smart-tracking-fields.schema';
 import { serializeTracker } from '@root/serializers/trackers.serializer';
@@ -11,6 +13,15 @@ import { createTracker } from '@services/trackers/create-tracker';
 import { z } from 'zod';
 
 import { defineTool } from '../define-tool';
+
+/**
+ * The date-order and logo either-or rules span fields, so they run on the REST body schema, which
+ * reads only `Z` bounds. `UTC` stands in for a bound the user's zone has not cut yet.
+ */
+const toTrackerBody = ({ fields }: { fields: { startDate?: string | null; endDate?: string | null } }) =>
+  createTrackerBodySchema.parse(
+    normalizeRangeBounds({ args: fields, startKey: 'startDate', endKey: 'endDate', zone: 'UTC' }),
+  );
 
 export const createTrackerTool = defineTool({
   name: 'create_tracker',
@@ -34,8 +45,16 @@ export const createTrackerTool = defineTool({
     rulesCleanup: createTrackerBodyShape.rulesCleanup.describe(
       'Remove rule-added transactions that stop matching the rules. Default: true',
     ),
-    startDate: createTrackerBodyShape.startDate.describe('Tracker start, UTC datetime (e.g. "2026-10-01T00:00:00Z")'),
-    endDate: createTrackerBodyShape.endDate.describe('Tracker end, UTC datetime; not before startDate'),
+    startDate: rangeBoundInputSchema()
+      .nullable()
+      .optional()
+      .describe("Tracker start: a date (2026-10-01, day start, user's zone), a wall time or ISO time"),
+    endDate: rangeBoundInputSchema()
+      .nullable()
+      .optional()
+      .describe(
+        "Tracker end: a date (2026-10-31, day end, user's zone), a wall time or ISO time; not before startDate",
+      ),
     limitAmount: z
       .number()
       .positive()
@@ -68,11 +87,14 @@ export const createTrackerTool = defineTool({
     ),
   },
   validate: ({ args }) => {
-    // The date-order and logo either-or rules span fields, so they run on the REST body schema.
     const { status, ...fields } = args;
-    return { status, body: createTrackerBodySchema.parse(fields) };
+    toTrackerBody({ fields });
+    return { status, fields };
   },
-  run: async ({ userId, args: { status, body } }) => {
+  run: async ({ userId, args: { status, fields } }) => {
+    const body = toTrackerBody({
+      fields: await resolveUserRangeBounds({ userId, args: fields, startKey: 'startDate', endKey: 'endDate' }),
+    });
     const tracker = await createTracker({
       userId,
       name: body.name,

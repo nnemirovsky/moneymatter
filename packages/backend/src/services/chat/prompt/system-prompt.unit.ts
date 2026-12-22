@@ -26,12 +26,47 @@ describe('buildSystemPrompt', () => {
     expect(buildSystemPrompt(params)).toContain('Now: 2026-10-18 14:30 (UTC); today is 2026-10-18.');
   });
 
-  describe('rules for corrections, transfers and what the cards produced', () => {
+  it('tells the model which zone the user times are in and to send wall clocks, never UTC', () => {
+    const prompt = buildSystemPrompt({ ...params, timeZone: 'Asia/Tbilisi' });
+
+    expect(prompt).toContain('Times the user mentions are in Asia/Tbilisi unless they name another place or zone.');
+    expect(prompt).toContain('local wall time (2026-10-21T16:00)');
+    expect(prompt).toContain('Never convert them to UTC.');
+    expect(prompt).toContain('security prices');
+  });
+
+  describe('rules for waiting notices, corrections and transfers', () => {
     const prompt = buildSystemPrompt(params);
+
+    it('sends the model to the waiting notices first, and to log one with log_ingest_request', () => {
+      expect(prompt).toContain('get_waiting_ingest_requests');
+      expect(prompt).toContain('log_ingest_request');
+      expect(prompt).toMatch(/amounts, currencies, direction and time are facts/);
+    });
+
+    it('logs a notice the user calls a transfer or conversion with the counter account and amount, never refusing', () => {
+      expect(prompt).toMatch(/counterAccountId[^.]*counterAmount/);
+      expect(prompt).toMatch(/Never tell the user that a notice cannot be logged as a transfer or a conversion/);
+      expect(prompt).toMatch(/never put the exchange in a note/i);
+    });
+
+    it('has the options of a question about a record carry that record, and the next card use it', () => {
+      expect(prompt).toMatch(/give each option its "record"/);
+      expect(prompt).toMatch(/a card with another id is refused/);
+    });
+
+    it('reports an applied card from its result and not from its arguments', () => {
+      expect(prompt).toMatch(/report what they produced from their "result" lines, not from the arguments/);
+      expect(prompt).toMatch(/Never describe an outcome the result does not show/);
+    });
 
     it('takes the time of a transaction from its source, not from the clock', () => {
       expect(prompt).toMatch(/time comes from its source/i);
       expect(prompt).toMatch(/use the source's time/i);
+    });
+
+    it('makes the options of a direction question cover both directions', () => {
+      expect(prompt).toMatch(/both directions of a pair \(A to B and B to A\)/);
     });
 
     it('reads a short reply after a pending card as a correction of that card', () => {
@@ -43,15 +78,9 @@ describe('buildSystemPrompt', () => {
       expect(prompt).toMatch(/never one card per leg/i);
     });
 
-    it('asks for the record of every option that picks one, and says a card with another id is refused', () => {
-      expect(prompt).toMatch(/give each option its "record"/);
-      expect(prompt).toMatch(/a card with another id is refused/);
-    });
-
-    it('has answers about cards come from their state, arguments and result, not from memory', () => {
+    it('has answers about cards come from their state and arguments, not from memory', () => {
       expect(prompt).toMatch(/never from memory/i);
       expect(prompt).toMatch(/pending, which are applied/i);
-      expect(prompt).toMatch(/from their "result" lines, not from the arguments/);
     });
   });
 

@@ -20,8 +20,11 @@ import { SEAM_ACCOUNT_ATTRIBUTES, isUserRow, isUserRowOnAccount } from '@service
 import { getValuationTarget } from '@services/accounts/valuation-row';
 import { calculateRefAmount } from '@services/calculate-ref-amount.service';
 import { categoryIdOrOwnerDefault } from '@services/categories/owned-category';
+import { settleTransactionCards } from '@services/chat/inbox/inbox-resolution';
 import { DOMAIN_EVENTS, eventBus } from '@services/common/event-bus';
 import { assertCurrencyCodesVisible } from '@services/currencies/assert-currency-codes-visible';
+import { isUnconfirmedIngest } from '@services/ingest/ingest-markers';
+import { learnPayeeCorrection } from '@services/ingest/payee/learn-payee-correction';
 import { applyLoanPaymentTags } from '@services/loans/apply-loan-payment-tags';
 import { assertLoanEditAllowed } from '@services/loans/assert-loan-edit-allowed';
 import {
@@ -37,6 +40,7 @@ import { ensureUserCurrencyConnected } from '@services/sharing/auth/ensure-curre
 import { settlePeriodOnConfirm } from '@services/subscriptions/settle-period-on-match';
 import * as refundsService from '@services/tx-refunds';
 import { validateRefundLinks } from '@services/tx-refunds/validate-refund-links';
+import { getStoredTimezone } from '@services/user-settings/get-user-timezone';
 
 import { withTransaction } from '../../common/with-transaction';
 import { assertLinkedAssetAllowed } from '../assert-linked-asset-allowed';
@@ -50,6 +54,7 @@ import {
   assertPlannedStandalone,
   assertPlannedWriteAllowed,
 } from '../planned-matching/assert-planned-invariants';
+import { deriveZoneUpdate } from '../recorded-zone';
 import { roundPositiveAmount } from '../round-positive-amount';
 import { manageSplits } from '../splits';
 import { linkTransactions } from '../transactions-linking';
@@ -231,6 +236,7 @@ const makeBasicBaseTxUpdation = async (
     externalReference: newData.externalReference,
     location: newData.location,
     time: newData.time ?? prevData.time,
+    ...deriveZoneUpdate({ time: newData.time, timeZone: newData.timeZone, stored: prevData }),
     // The where-clause filter on Transactions.update needs the *creator's* userId
     // (the row's actual `userId`), not the caller. They differ when a recipient
     // edits an owner-created transaction with `transactionsWriteScope: 'all'`.
@@ -522,6 +528,13 @@ const updateTransferTransaction = async (params: HelperFunctionsArgs) => {
     externalReference,
     location,
     time,
+    // A zone change moves to the opposite leg only when the same user owns both legs; each owner
+    // annotates their own row. A new time recomputes the offset in the leg's own stored zone.
+    ...deriveZoneUpdate({
+      time,
+      timeZone: oppositeTx.userId === prevData.userId ? newData.timeZone : undefined,
+      stored: oppositeTx,
+    }),
     paymentType,
     categoryId: legsShareOwner ? categoryId : undefined,
     excludeFromStats: legsShareOwner
@@ -757,6 +770,9 @@ const unlinkOppositeTransaction = async (params: HelperFunctionsArgs) => {
   });
 };
 
+const isUnconfirmedIngestRow = ({ tx }: { tx: Transactions.default }): boolean =>
+  isUnconfirmedIngest({ externalData: tx.externalData });
+
 const isUpdatingTransferTx = (payload: UpdateTransactionParams, prevData: Transactions.default) => {
   // nature label only affects reporting; the bookkeeping path is identical for both transfer kinds.
   const stillTransfer = payload.transferNature === undefined && isTwoLegTransfer(prevData.transferNature);
@@ -782,27 +798,51 @@ const isDiscardingTransfer = (payload: UpdateTransactionParams, prevData: Transa
 };
 
 /**
+ * Unchecking Planned says the money moved now, so the row records the zone the user is in at that
+ * moment (their stored zone) unless the request names one. A user without a stored zone leaves the
+ * row's zone as it is, and an ingested payment keeps the zone its device reported.
+ */
+const stampConfirmedPlanZone = async ({
+  request,
+  prevData,
+}: {
+  request: UpdateTransactionParams;
+  prevData: Transactions.default;
+}): Promise<UpdateTransactionParams> => {
+  if (request.isPlanned !== false || !prevData.isPlanned || request.timeZone !== undefined) return request;
+  // A payment logged by the ingest flows carries the zone its device reported; moving or editing it
+  // is not the user's "the money moved now".
+  if (request.keepIngestUnconfirmed || isUnconfirmedIngestRow({ tx: prevData })) return request;
+
+  const timeZone = await getStoredTimezone({ userId: request.userId });
+
+  return timeZone ? { ...request, timeZone } : request;
+};
+
+/**
  * Updates transaction and updates account balance.
  */
 export const updateTransaction = withTransaction(
   async (
-    payload: UpdateTransactionParams,
+    request: UpdateTransactionParams,
   ): Promise<[baseTx: Transactions.default, oppositeTx?: Transactions.default]> => {
     try {
       await assertCurrencyCodesVisible({
-        userId: payload.userId,
-        codes: [payload.originalCurrencyCode],
-        allowedWithoutPlan: [payload.originalCurrencyCode],
+        userId: request.userId,
+        codes: [request.originalCurrencyCode],
+        allowedWithoutPlan: [request.originalCurrencyCode],
       });
 
       // Single fetch + write-authorization gate. `getWritableTransactionById` throws 404
       // when the caller has no claim, 401 when scope: 'own' is violated. Returns a
       // pre-resolved `authCtx` so this service doesn't reassemble auth primitives.
       const { tx: prevData, ctx: authCtx } = await getWritableTransactionById({
-        id: payload.id,
-        userId: payload.userId,
+        id: request.id,
+        userId: request.userId,
         include: Transactions.prepareTXInclude({ includeSplits: true }),
       });
+
+      const payload = await stampConfirmedPlanZone({ request, prevData });
 
       const ctx: UpdateAuthContext = {
         callerUserId: payload.userId,
@@ -1044,6 +1084,22 @@ export const updateTransaction = withTransaction(
 
       if (touchesRefundState({ payload, prevData, baseTransaction })) {
         await validateRefundLinks({ userId: ctx.txCreatorUserId, txId: payload.id });
+      }
+
+      // An edit outside the ingest pipeline is the owner's word on a payment the automation logged:
+      // the row is confirmed and its inbox card closes, and the payee it ends with (the one they
+      // chose, or the suggestion they kept) answers to the merchant the payment printed from now on.
+      const confirmsIngest = !payload.keepIngestUnconfirmed && isUnconfirmedIngestRow({ tx: prevData });
+      if (confirmsIngest) {
+        await settleTransactionCards({ transactionIds: [prevData.id], markConfirmed: true });
+      }
+      if (!payload.keepIngestUnconfirmed && (confirmsIngest || payload.payeeId !== undefined)) {
+        await learnPayeeCorrection({
+          userId: ctx.accountOwnerUserId,
+          externalData: prevData.externalData,
+          previousPayeeId: prevData.payeeId,
+          payeeId: payload.payeeId !== undefined ? payload.payeeId : prevData.payeeId,
+        });
       }
 
       return updatedTransactions;

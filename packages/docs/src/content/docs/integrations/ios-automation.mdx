@@ -1,0 +1,576 @@
+---
+title: Log payments from your iPhone automatically
+description: Set up an iOS Shortcut that sends your Apple Pay payments and, on iOS 27 or later, your bank's notifications to MoneyMatter, then see how cards, sources, duplicates and your privacy are handled.
+sidebar:
+  order: 1
+  label: iOS Automation
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Screenshot from '~/components/screenshot.astro';
+
+Every time you pay, your iPhone can tell MoneyMatter within seconds, without you typing anything. MoneyMatter files the payment on the account linked to the card, finds or creates the payee, picks a category, converts the currency when it needs to, and answers with one line that your iPhone shows as a notification:
+
+> Logged 47.00 GEL at Cafe Heart of Lisbon → Bar, cafe
+
+It works through an iOS **Shortcut** that starts on its own. The shortcut sends the payment to MoneyMatter with a personal [ingest token](/integrations/ingest-tokens/). What it can send depends on your iOS version:
+
+| | iOS 27 or later | iOS 26 or earlier |
+|---|---|---|
+| Shortcut | **MoneyMatter - Log payments** | **MoneyMatter - Log card payment** |
+| Apple Pay taps in a shop | Yes | Yes |
+| Apple Pay in apps and on websites | Yes, from Wallet's notification | No |
+| Bank notifications: app pushes, SMS, email | Yes | No |
+| How it starts | Two triggers that come with the shortcut | A Wallet **Transaction** automation you create by hand |
+
+## What you need
+
+- An iPhone with the Shortcuts app (it comes with iOS) and your cards in Apple Wallet.
+- A MoneyMatter account with at least one account for each card you want to track.
+- For bank notifications: an AI model for **Payment notifications**. See [Which notifications are read by AI](#which-notifications-are-read-by-ai).
+- About fifteen minutes the first time.
+
+<Aside type="note" title="What iOS tells the tap shortcut">
+After a Wallet tap, iOS gives the shortcut only the **Amount**, the **Merchant**, the **Card or Pass** (its name) and a **Name**. It does not give the card's last four digits, a currency field or the time of the payment. That is why MoneyMatter links cards by name, reads the currency from the amount text, and uses the time the shortcut ran.
+</Aside>
+
+## How setup works
+
+1. **Link each card** to a MoneyMatter account (Accounts → iOS Automation).
+2. **Generate a setup code.** It holds the address of your instance and a new token in one string.
+3. **Add the shortcut** that matches your iPhone and paste the code when it asks for it.
+4. **Switch on the triggers** (iOS 27 or later) or **create the automation** (iOS 26 or earlier).
+5. **Test it.**
+
+<Screenshot
+  src="/screenshots/integrations/ios-automation-setup.png"
+  alt="The Shortcut setup card of the iOS Automation page with the Generate setup code button and two side-by-side buttons, Add shortcut for iOS 27 or later and Add shortcut for iOS 26 or earlier, each with a Show instructions link."
+  hint="Open /accounts/integrations/ios-automation as the docs test user on an instance that has both shortcut links configured (or mock the runtime config). Crop to the Shortcut setup card."
+/>
+
+The page shows both **Add shortcut** buttons next to each other, and MoneyMatter does not try to guess your iOS version. Pick the one that matches your phone: **Add shortcut — iOS 27 or later** or **Add shortcut — iOS 26 or earlier**. Each has its own short instructions under **Show instructions**.
+
+<Aside type="tip" title="One-tap setup">
+The shortcut asks for the setup code once, when you import it, and needs nothing else. A button appears once your instance ships the shortcut file. If the button says that your instance does not ship the shortcut, ask whoever runs the instance to add it, or build the iOS 26 shortcut with the [manual guide](#build-the-shortcut-by-hand). It takes about ten actions, and you only do it once.
+</Aside>
+
+<Aside type="tip" title="Saving the shortcut file">
+The shortcut is a file that your MoneyMatter instance serves. On an iPhone the share sheet opens when you tap the button: tap **Save to Files**, then open the file in the Files app to add it in Shortcuts. The share sheet does not offer Shortcuts itself. Where the browser can't share files, it downloads the file instead: open the download. Copy the setup code first, because it is shown only once.
+</Aside>
+
+## Step 1: Link your cards
+
+Apple Wallet gives each card a name, such as `Example Visa`. MoneyMatter needs to know which account that name belongs to.
+
+<Steps>
+
+1. Open **Accounts**. In **Bank connections**, click **Connect** and choose **iOS Automation**. Once it is set up, open its row in the same list instead.
+2. In **Card links**, click **Link a card**.
+3. Enter the **Card name** exactly as Apple Wallet shows it. Capitals and a trailing number such as `•••• 1234` don't matter.
+4. Choose the **Account** and click **Save**.
+
+</Steps>
+
+<Screenshot
+  src="/screenshots/integrations/ios-automation-card-links.png"
+  alt="The iOS Automation page with the Card links section listing a card with a GEL account, a USD account and a default account, and the Link a card button above it."
+  hint="Open /accounts/integrations/ios-automation as the docs test user with the card Example Visa linked to a GEL account, a USD account and a default account. Crop to the Card links section."
+/>
+
+You can link several cards to the same account, and every card you pay with needs its own link. A payment from a card without a link isn't lost: see [Payments that wait](#payments-that-wait).
+
+### One card, several currencies
+
+Some cards hold a balance in each currency, such as GEL and USD, and the bank takes a payment from the balance of the same currency. Link such a card once, then use **Add account** under it:
+
+- **Currency:** pick the currency of the account. Payments in that currency are logged on that account.
+- **Default (other currencies):** pick this instead of a currency for the account that takes every other currency. A payment in a currency without an account of its own goes to the default. Without a default it waits for you.
+
+<Aside type="note" title="Bank notifications name the card by its last digits">
+A Wallet notification names the card the way Wallet does. A bank's push or SMS prints the last digits instead, such as `(***0000)`. Add **Last digits** (4 to 8 digits) to the card link, and notifications from the bank find the same card. A card found by its digits uses the same per-currency accounts.
+</Aside>
+
+## Step 2: Generate a setup code
+
+<Steps>
+
+1. On the iOS Automation page, click **Generate setup code**.
+2. Copy the code. MoneyMatter shows it only once. To set up another phone, scan the QR code with that phone and copy the text it shows.
+3. Leave **Revoke the previous setup token** on unless an older shortcut should keep working. With it on, a shortcut that uses the old token stops until you set it up again with the new code.
+
+</Steps>
+
+The code carries a token that can add payments to your account, so don't share it. The code also carries the [amount check](#the-amount-check) level, which is why changing the level needs a new code.
+
+<Aside type="tip" title="Behind Cloudflare Access?">
+If a service such as Cloudflare Access asks for a login before it lets requests reach your instance, fill in **Cloudflare Access (optional)** on the same page with the service token's **Client ID** and **Client secret**. The setup code then carries them and the shortcut sends them as `CF-Access-Client-Id` and `CF-Access-Client-Secret`. If nothing protects your instance, leave both empty.
+</Aside>
+
+## Step 3 (iOS 27 or later): Add the shortcut and switch on its triggers
+
+Starting with iOS 27, a shortcut can carry its own triggers, so you don't build an automation by hand.
+
+<Steps>
+
+1. Copy the setup code, then tap **Add shortcut — iOS 27 or later**. Add the shortcut and paste the code when it asks.
+2. Open the shortcut. It has two triggers: **Transaction** (an Apple Pay tap) and **Notification**. iOS adds them **switched off**, so nothing runs until you turn **Automation** on for each. Choose **Run Immediately** for both.
+3. Open the **Notification** trigger. It comes with **Wallet** and **Messages** already selected. Add your bank's app, and your mail app if your bank writes by email.
+4. If **Wallet** is missing from the list after the import, add it by hand.
+5. Check the connection with the [test request](#send-a-test-request) below, or make a small payment. Run by hand on iOS 27, the shortcut does nothing: it cannot tell a manual run from a notification that vanished before the shortcut read it, so it stays silent.
+
+</Steps>
+
+iOS asks you to choose the apps for a Notification trigger. There is no "any app" option, and a trigger with an empty list stays off. That is also why the shortcut ships with Wallet and Messages: the first covers Apple Pay payments, the second covers SMS from banks.
+
+The Notification trigger can fire for notifications that iOS later hides, such as ones silenced by a Focus. The checks below handle that noise.
+
+<Aside type="note" title="If you set the shortcut up by file">
+A shortcut imported from a file can arrive without its triggers. If you open it and it has no triggers, add a **Transaction** trigger and a **Notification** trigger yourself and select the same apps.
+</Aside>
+
+## Step 3 (iOS 26 or earlier): Create the automation
+
+iOS 26 and earlier can't bring the trigger with the shortcut, so this part is done on the phone.
+
+<Steps>
+
+1. Tap **Add shortcut — iOS 26 or earlier**, then paste the setup code when the shortcut asks.
+2. In Shortcuts, open **Automation** and tap **+**.
+3. Choose **Transaction**.
+4. Choose your cards.
+5. Select **Run Immediately**, then tap **Next**.
+6. Pick the shortcut "MoneyMatter - Log card payment" and tap **Done**.
+
+</Steps>
+
+**Run Immediately** matters. Without it, iOS asks you to confirm each run and the payment waits until you do.
+
+<Aside type="caution" title="Only taps in a shop start the iOS 26 shortcut">
+The Wallet **Transaction** automation runs when you tap a card at a terminal. Apple Pay payments made inside an app or on a website, such as a delivery app's checkout, show up in Wallet but don't start it, so MoneyMatter never hears about them. Log those payments by hand, connect your bank so the bank sync brings them in, or use the iOS 27 shortcut, where Wallet's own notification covers them.
+</Aside>
+
+## What the shortcut sends
+
+- **A tap** sends the amount, merchant and card Wallet gave it.
+- **A notification** sends its title, subtitle and text, the name of the app it came from, and the time. Nothing else on your phone leaves it.
+
+The shortcut works out which of the two it got, so one shortcut handles both triggers. Anything else, such as a manual run or a notification its app withdrew before the shortcut could read it (the app removes it at once), sends an empty request that the server ignores without a message.
+
+### The amount check
+
+Before a notification leaves your phone, the shortcut checks that its text shows an amount, with a built-in **Match Text** action. If it doesn't, the shortcut first stops a text that asks for a one-time code, from any app, so a code never leaves your phone. A **messaging or mail app** (Messages, Mail, WhatsApp, Telegram and the like) then sends only its name and the sender, and the text follows only if you made that sender a [context source](#context-from-delivery-apps). A notification without an amount from any other app on the trigger list is sent, and the server decides: it reads it only from a context source and drops it, before storing anything, from every other. **No Apple Intelligence is involved.** The server runs the same amount check again.
+
+The **Amount check** card on the iOS Automation page sets how strict it is:
+
+| Level | A notification passes when it has |
+|---|---|
+| **Strict** | A currency code or symbol next to the number, like `43.60 GEL` or `$12`. |
+| **Standard** | Also local currency words, with a code, symbol or word within a few characters of the number. This is the default. |
+| **Loose** | Also a number with two decimals and no currency, like `43.60`. |
+
+A stricter level sends less text and misses more payments. **Loose** also lets through promos and delivery notes that contain a number like `12.50`. The level is part of the shortcut, so after you change it, generate a new setup code and add the shortcut again.
+
+Even a message that passes can be stopped by the server before anything is stored. It drops a notification when:
+
+- it shows no amount at your level and its source is not a context source;
+- it asks you to enter, confirm or not share a one-time code (a payment notice that mentions an "authorization code" is not stopped);
+- it is a promotion with no card digits or balance;
+- it comes from a source you muted;
+- it is MoneyMatter's own banner or push, so the shortcut never reads its own output.
+
+## What happens to a notification
+
+The server answers within about ten seconds. What your iPhone shows depends on the outcome:
+
+| Outcome | Notification on your iPhone |
+|---|---|
+| **Logged** | `Logged 43.60 GEL at Wolt → Food` |
+| **Already logged** | `Already logged 43.60 GEL at Wolt`: the notification described a payment MoneyMatter had already logged, and it joined that one. |
+| **Needs your OK** | `Needs your OK in MoneyMatter: 43.60 GEL at Wolt`: the payment waits in the [Automation inbox](/transactions/reconciliation/#the-automation-inbox). |
+| **Queued** | `Queued, will appear shortly`: reading it took longer than the shortcut waits, and the payment appears on its own. |
+| **Ignored** | Nothing. MoneyMatter read it and it is not a payment: a declined payment, a code, a promotion or plain information. |
+| **Dropped** | Nothing. It was stopped before anything was stored (see the list above). |
+| **An error** | The error message, for example about a revoked token, a read-only plan, a rate limit or a base-currency change that is running. |
+
+What each notification becomes:
+
+- **Money out** (a purchase, a withdrawal, a transfer out, a fee) is logged as an expense.
+- **Money in** (a deposit, a refund, an incoming transfer) is logged as income.
+- **Declined payments, codes, promotions and information** are ignored.
+- **A transfer between your own accounts**, or a text MoneyMatter is not sure about, waits for your OK.
+
+Wallet's notifications have a fixed layout (the card as the title, the merchant as the subtitle, the amount in the text), so MoneyMatter reads them directly, with no AI. So are plain bank card-payment pushes whose layout leaves no doubt: an amount with its currency, a word or sign that says whether money left or arrived, at most one line left over for the merchant, and optionally a masked card, a date and time and a balance. Anything less clear, such as a refusal, a hold, a transfer or a fee, is read by an AI model, in any language, and the same read tells a payment from a code or a promotion.
+
+### Logged now, confirm later
+
+Every automatic payment, tap or notification, is **logged at once**, so your balances are current. It also gets a card in the [Automation inbox](/transactions/reconciliation/#the-automation-inbox) so you can confirm it, correct its account, amount, payee, category or note, or reject it, which deletes the payment. A second notification about the same payment updates that card instead of adding another, and editing the transaction yourself settles the card too.
+
+### Sources: approving apps and senders
+
+A **source** is the app a notification came from. For messaging and mail apps it is the app and the sender, so approving "Messages · Example" doesn't approve every chat.
+
+- **Wallet and the apps on MoneyMatter's list of well-known sources** are trusted from the start and show as **Known**.
+- **Everything else starts as waiting.** Its first notification puts a card in the inbox, "Treat this app as a payment source?", and the source shows under **Sources waiting for your OK** on the iOS Automation page. Its notifications are kept, encrypted, and are not sent to AI until you decide.
+- **Approve** reads what the source is holding. **Mute** deletes it and drops future notifications from that source. A source nobody decides on for 30 days is deleted with what it holds.
+- On the inbox card, **Edit** lets you choose the mode: **Approve as a payment source**, **Mute**, or **Context only** (the source adds the store to a payment and never creates one; held payment texts are deleted, not read). You can also pick a **Default account** for the source. It takes the payments whose text names no card.
+- **Notification sources** lists every source with its mode: **Known**, **Waiting**, **Approved**, **Context** or **Muted**, and a **Log to** picker for its default account. Clear the picker to be asked each time. **Forget** makes a source new again the next time it sends something.
+
+<Screenshot
+  src="/screenshots/integrations/ios-automation-sources.png"
+  alt="The Notification sources section of the iOS Automation page listing Wallet as known, Example Bank as approved and Messages from a sender as waiting, with Approve and Mute buttons on the waiting one."
+  hint="Open /accounts/integrations/ios-automation as the docs test user after sending notification events for Wallet, Example Bank (bundle com.example.bank) and a Messages sender. Crop to the Notification sources section."
+/>
+
+### Context from delivery apps
+
+A delivery or shopping app tells you what an order is, and your bank only tells you how much: "Example: 60.64 GEL, Wolt". A **context source** closes that gap. Its notifications carry no amount, so they never create a payment. MoneyMatter reads the order ("Urban Roastery&Coffee has accepted your order"), finds the payment it belongs to and adds the store to it.
+
+- **Set it up like a bank app.** Add the app (Wolt, Glovo, Bolt Food, Uber Eats, Yandex Eda, Amazon, Deliveroo, DoorDash) to the **Notification** trigger's app list. These apps start as **Context** sources. Any other app you add shows up under **Sources waiting for your OK** after its first notification, with how many notifications without an amount were dropped, and you choose **Context only** there. You can also switch a source to **Context** in **Notification sources**. A messaging or mail sender ("Mail from Госуслуги") can be one too: use **Add a context source by name**, or the **Context** action on its row. Until you do, only the sender's name leaves the phone, and the server stores nothing about an unknown sender.
+- **What changes on the payment.** The note becomes "Urban Roastery&Coffee order from Wolt", and the category becomes the one that fits the store ("Bar, cafe" instead of the Wolt default), from your own categories. The shortcut answers "Added Urban Roastery&Coffee to 60.64 GEL at Wolt → Bar, cafe", and the payment's card in the Automation inbox shows both.
+- **Only what is still waiting for you.** A payment is changed only while its inbox card is open. One you already confirmed, a note you wrote and a category a rule or you chose are never touched.
+- **Either order.** The order notification can come before the bank's: it waits up to 20 minutes for the payment. Later notifications of the same order ("on the way", "delivered") change nothing.
+- **Several payments to one service.** When two payments or two orders compete, MoneyMatter weighs them (the store, the times, the amounts) and applies the best guess. A guess is marked on the inbox card ("check the note and the category") so you can correct it before you confirm.
+- **A sender you just paid.** When a Mail or Messages sender is named like a merchant you paid in the last half hour (a "Temu" email a minute after a Temu payment), MoneyMatter reads that one notification for the payment and adds the sender to **Sources waiting for your OK**, so you can make it a context source. Only the sender's name and the app are recorded; senders that match no recent payment leave no trace. A text-message sender shaped like a business ID (capital letters and digits, such as "XCHANGE"; never a phone number or a name) is read the same way when your own transfer notes name it while a currency exchange waits for your OK. Its text only confirms the exchange and suggests a note; amounts are never taken from it. A store that is the merchant itself adds no note ("Temu order from Temu" says nothing new), only the category.
+- **What leaves the phone.** The text of a notification without an amount, from a trigger app that is not a messaging or mail app and is not asking for a code, goes to your MoneyMatter server, which stores nothing unless the source is a context source. If an app is only noise for you, remove it from the trigger list or mute its source.
+
+### Accounts, payees and aliases
+
+A notification's payment goes to the first account that applies:
+
+1. the **card** the notification names (its Wallet card name, else its last digits), then the account for the payment's currency, else the card's default;
+2. the source's **default account**.
+
+If none applies, the payment waits for you and MoneyMatter never logs it on its own guess. The inbox card does suggest an account, pre-selected: the one account in the payment's currency whose name matches the app (an app called Raiffeisen suggests your "Raiffeisen" account, ignoring case and accents), else your only account in that currency. You still press **Approve**.
+
+A bank notification may show only the last digits of a card (`*1258`) and no card name. Such a payment waits under the card **Raiffeisen •1258** in **Cards without a link**, where you can link it like a Wallet card.
+
+When you approve a waiting payment on an account, MoneyMatter remembers it. If the payment named a card, the card is linked to that account, so the next payment of that card needs no question. If it named no card, the account becomes the source's default, when the source has none. The inbox card says which one will happen before you approve.
+
+The card of a waiting payment also shows the **payee** and **category** it will be logged with: the payee the merchant matches, or the new payee it will create, and the category from the payee's own setting or from your past payments there. A category with nothing behind it says so, because the AI may still pick one after the payment is logged. **Edit** lets you choose another payee or category before you approve; the category you choose stays, whatever your rules or the AI say, and the payee you choose becomes the merchant's payee for the next payments too. A transfer between your own accounts has no payee or category.
+
+The merchant becomes a **payee** the same way as for a tap. For a notification, the AI is shown your payees that look like the merchant and picks one, or gives a clean brand name for a new payee. The AI also sees the categories you usually give those payees, which helps it tell similar names apart. Once you confirm the payment, MoneyMatter saves the spelling as an **alias** of its payee, so the next one with the same spelling matches at once, without any AI. Names you told MoneyMatter to ignore in [Payees](/transactions/payees/) stay ignored.
+
+### Balances
+
+Banks often print your balance in a notification. MoneyMatter keeps it with the payment and does not change your account's balance from it. When the bank holds money in several currencies, the printed figure is a total in one currency, not the balance of the account the payment was made on, so it is stored as information only.
+
+### When one payment arrives several times
+
+One payment can arrive as a tap, Wallet's notification, your bank's push and your bank's SMS, and later again from a bank sync or a statement import. MoneyMatter combines them in two steps.
+
+1. **Exact matches join automatically.** A source joins an existing payment when all of these hold: same account and direction, the same amount and currency (or the same original amount and currency), within 30 minutes, and the same shop. A payment holds one report from each kind of source, so two identical coffees stay two payments. A bank's "posted" notice joins the earlier "hold" notice from the same bank when the amount and the merchant text are the same and the hold is at most 7 days old.
+2. **Anything less certain becomes a suggestion.** An AI model compares a new payment with similar transactions and, when it thinks two are the same payment, proposes the pair. **Nothing is merged on its own.** You decide under [Suggestions](/transactions/reconciliation/#suggestions) in Reconciliation or on a card in the inbox.
+
+The same notification delivered twice within 5 seconds, for example on two devices, counts as one. Two identical Wallet payments minutes apart stay two.
+
+### When the card's balance was short
+
+On a card with a balance per currency, the bank may pay from another currency when the one you used is too low. Your phone can't tell which balance was charged, and the bank's notification doesn't say either. When the account for the payment's currency held less than the payment, MoneyMatter still logs the payment there, then adds a suggestion to its inbox card:
+
+- the account that most likely paid, taken from the card's other accounts whose balance would cover the converted amount, with the card's default first;
+- the amount in that account's currency, estimated at the day's exchange rate and marked as an **estimate** you can edit;
+- a one-line reason.
+
+**Confirm** moves the payment to that account, and the balances follow. The amount you paid stays on the transaction as its original amount. MoneyMatter never moves a payment by itself.
+
+### Currency conversions
+
+When money leaves one of your accounts and arrives in another one within an hour, at an amount close to the day's exchange rate, the two legs are probably one conversion rather than an expense and an income. MoneyMatter suggests linking them as a [transfer](/transfers-and-refunds/how-transfers-work/) with an inbox card. **Approve** links the two. **Dismiss** keeps them separate, and the pair isn't suggested again.
+
+When your bank reports an exchange in two notifications that name no merchant (money out in one currency, money in another, from the same app within 10 minutes), the two share one inbox card: both amounts, the rate, and your bank's account for each currency. **Approve** logs both and links them as one transfer, with the note of your latest exchange between the same two accounts. The card warns when the rate is far from what you usually get. The accounts come only from that bank's own accounts, and the card asks you when it cannot tell.
+
+A bank that reports a whole exchange in one notification (two amounts in two currencies, with the rate or exchange wording) gets the same single card. If you log that transfer yourself first, in the app or in chat, with the same amounts and currencies within a day, the waiting card closes by itself. The same goes for a payment that waits only because it looks like a transfer between your own accounts.
+
+A short-balance suggestion ("move this payment to another account?") is withdrawn when a transfer into the account that paid lands within 10 minutes of the payment and brings its balance up to the amount, as a conversion booked a minute after the tap does.
+
+## Privacy and limits
+
+### What is stored and for how long
+
+- **Text is encrypted.** A notification's title, subtitle and text are stored only in encrypted form, never as plain data. The inbox card shows the amount, not the message.
+- **Not a payment:** once the AI reads it as a code, a promotion or information, the text is wiped. A short record stays for 7 days.
+- **Not read yet** (the source is waiting, or no AI model could read it because none is set up or a limit is reached): the text stays at most **7 days**, then it is deleted and the source counts it as lost, so you can see it wasn't silently ignored.
+- **Payments:** the text is kept for 90 days, for review and retry.
+- **Dropped notifications** are never stored.
+
+### Which notifications are read by AI
+
+Only a notification from a trusted or approved source, that passed the checks above, and that isn't a Wallet notification, is sent to an AI model. The model gets its text, the app's name and, for messaging and mail, the sender, the currencies you hold money in at that bank, and up to 15 of your payee names with the categories you usually give them. A tap is sent to the model only when its merchant name is spelled almost like two or more of your payees: the model gets the merchant name and those payees' names, spellings and usual categories, and picks one. It does not get your balances or account names. MoneyMatter checks what the model read against the notification: card digits the text doesn't print are dropped, and a payment whose amount isn't in the text waits for your OK. Two other steps send more, and only about the payments they compare: duplicate matching sends their amounts, times and merchant names, and the short-balance suggestion sends the payment and the names, currencies and balances of the card's accounts.
+
+The two features are **Payment notifications** and **Duplicate matching** under **Settings**, **AI**, **AI Features**. They use the model you pick there and count toward your AI usage. See [AI features](/ai/ai-features/). Without any AI model, Wallet payments still log, and other notifications wait, with the reason shown in **Waiting payments**.
+
+### Limits
+
+| Limit | Value |
+|---|---|
+| Requests per token | 30 per minute |
+| Notifications stored per user | 120 per hour, 1000 per day (dropped ones don't count) |
+| AI reads per user | 300 per day, shared by notification reading, duplicate matching and short-balance suggestions |
+| Text of one notification | About 8 KB of raw text |
+
+When a limit is reached, the notification waits or is refused with a message, and a payment that needs attention sends you a push (see [Browser notifications](/settings/notifications/)). On a self-hosted instance, the operator sets the daily AI figure with `INGEST_AI_DAILY_LIMIT`; see [Self-hosting](/getting-started/self-hosting/#ios-automation-settings). If your plan has a monthly AI allowance, a spent allowance also stops notification reading until it resets.
+
+## Create a token by hand
+
+<Steps>
+
+1. Open the iOS Automation page and scroll to **Devices**.
+2. Click **Create token**, name it `iPhone shortcut` and choose when it expires.
+3. Copy the token. MoneyMatter shows it only once.
+
+</Steps>
+
+Keep the token on your phone, for example in a note you delete afterwards. See [Ingest tokens](/integrations/ingest-tokens/) for what a token can and can't do.
+
+You also need your instance's ingest address: the address you open MoneyMatter on, followed by `/api/v1/ingest/card-payment`. For an instance at `https://money.example.com` that is:
+
+```
+https://money.example.com/api/v1/ingest/card-payment
+```
+
+If your instance serves its API from a separate address, use that address instead.
+
+## Build the shortcut by hand
+
+This is the manual guide for **iOS 26 or earlier**, and for anyone whose instance has no ready-made shortcut. Open the Shortcuts app, tap **+** to create a new shortcut and name it `MoneyMatter - Log card payment`. Then add these actions in order. Where an action reads a value from an earlier action, tap the field and pick the earlier action's result from the variable list.
+
+<Steps>
+
+1. **Dictionary.** This action holds the payment. Add four **Text** items:
+
+   | Key        | Value                                                           |
+   | ---------- | --------------------------------------------------------------- |
+   | `amount`   | **Amount** from **Shortcut Input**                              |
+   | `merchant` | **Merchant** from **Shortcut Input**                            |
+   | `card`     | **Card or Pass** from **Shortcut Input**                        |
+   | `name`     | **Name** from **Shortcut Input** (optional)                     |
+
+   Send the amount as it is. MoneyMatter reads the number, the separators, and the currency code or symbol from the text.
+
+2. **Current Date**, then **Format Date**. Set **Date Format** to **ISO 8601** and turn on **Include Time**. Without it the result is a date only, and MoneyMatter refuses it. This is the payment time.
+
+3. **Format Date** again on the current date, with **Date Format** set to **Custom** and the format `yyyy-MM-dd'T'HH:mmZZZZZ`. This is the time to the minute, used in the next step.
+
+   Optionally add one more **Format Date** on the current date with **Date Format** set to **Custom** and the format `VV`. It prints the time zone's name, such as `Asia/Dubai`. Send it as `timeZone` in step 6. Without it MoneyMatter stores the offset of the payment time, and your time zone too when it has that offset.
+
+4. **Text.** Join four values with `|` between them: the card, the merchant, the amount and the time to the minute from step 3.
+
+   ```
+   <card>|<merchant>|<amount>|<time to the minute>
+   ```
+
+5. **Generate Hash.** Choose **SHA-256** and give it the text from step 4. The result is the idempotency key. Sending the same key twice never logs a payment twice, so the shortcut can retry safely.
+
+6. **Get Contents of URL.** Set the URL to your ingest address, then expand the action:
+
+   - **Method:** `POST`
+   - **Headers:** add `Authorization` with the value `Bearer ` followed by your token (the word `Bearer`, a space, then the token).
+   - If a gateway such as Cloudflare Access is in front of your instance, add two more headers: `CF-Access-Client-Id` and `CF-Access-Client-Secret`, with the service token's values.
+   - **Request Body:** `JSON`. Add these fields:
+
+     | Key              | Type   | Value                                  |
+     | ---------------- | ------ | -------------------------------------- |
+     | `idempotencyKey` | Text   | the hash from step 5                   |
+     | `amount`         | Text   | `amount` from the dictionary           |
+     | `merchant`       | Text   | `merchant` from the dictionary         |
+     | `card`           | Text   | `card` from the dictionary             |
+     | `name`           | Text   | `name` from the dictionary             |
+     | `time`           | Text   | the ISO 8601 date from step 2          |
+     | `timeZone`       | Text   | the `VV` result (optional)             |
+
+7. **Get Dictionary Value.** Set it to **Value** for the key `response`, on the result of **Get Contents of URL**.
+
+8. **Get Dictionary Value** again, for the key `summary`, on the result of step 7.
+
+9. **Show Notification.** Put the `summary` from step 8 in the body.
+
+</Steps>
+
+If you run the shortcut from the Shortcuts app instead of Wallet, it has no payment to read. Use the [test request](#send-a-test-request) below to check your setup. Then follow [Step 3 (iOS 26 or earlier)](#step-3-ios-26-or-earlier-create-the-automation) to create the automation.
+
+## Send a test request
+
+Run this from any computer before you trust the automation. It sends a dry run, which checks the token, the address and a card link without writing anything.
+
+```bash
+curl -sS https://money.example.com/api/v1/ingest/card-payment \
+  -H "Authorization: Bearer $MM_INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"dryRun": true, "card": "Example Visa"}'
+```
+
+If the card is linked, the answer names the account:
+
+```json
+{
+  "status": "success",
+  "response": {
+    "outcome": "dryRun",
+    "summary": "Connected as alex. Card \"Example Visa\" → Everyday Checking"
+  }
+}
+```
+
+Without `card`, the summary says how many cards are linked. If the card isn't linked yet, it says so.
+
+Then send one real payment with a made-up key to see the full answer, and delete the transaction afterwards:
+
+```bash
+curl -sS https://money.example.com/api/v1/ingest/card-payment \
+  -H "Authorization: Bearer $MM_INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idempotencyKey": "docs-test-0001",
+    "card": "Example Visa",
+    "merchant": "Cafe Heart of Lisbon",
+    "amount": "47.00 GEL"
+  }'
+```
+
+```json
+{
+  "status": "success",
+  "response": {
+    "outcome": "logged",
+    "summary": "Logged 47.00 GEL at Cafe Heart of Lisbon → Bar, cafe",
+    "transactionId": "0d9f6c1e-5b7a-4c1e-9a52-3f1d2b8e7a10",
+    "planned": false,
+    "categoryPending": false
+  }
+}
+```
+
+Sending the same request again answers `Already logged …` and adds nothing. For every field and answer, including the notification endpoint, see the [API reference](https://github.com/letehaha/moneymatter/blob/main/packages/backend/docs/card-payment-ingest.md).
+
+## What happens to a payment
+
+These rules apply to every payment, whether it came from a tap or from a notification.
+
+### Which account
+
+The card name picks the account through your card links, then the payment's currency picks the account under the card. The payment is an expense on that account.
+
+### Currencies
+
+MoneyMatter takes the payment currency from, in this order: a `currency` field if one was sent, a code written in the amount (`47.00 GEL`), a symbol written in the amount (`₾47`), and finally the account's own currency. A shared symbol such as `$` is settled by the currencies you actually hold.
+
+When the payment currency differs from the account's, MoneyMatter converts the amount at the rate for the payment date. The transaction keeps the original amount and currency, and the notification shows both: `Logged 20.00 EUR (57.40 GEL) at …`. If there is no rate for that currency and date, the payment waits (see below).
+
+### Payee and category
+
+The merchant name is matched to your payees first. Letter case, punctuation and company forms such as `LTD`, `LLC`, `Company` or `შპს` don't count, and a small typo is forgiven, so `BLUE COFEE COMPANY LTD` goes to your payee "Blue Coffee". If the name is spelled almost like two or more of your payees, the AI picks one of them; without an answer the payment is logged with no payee, and you choose it on the inbox card. Only a name that matches none of your payees becomes a new payee, with its logo when one is found.
+
+The note comes from your own past payments to that payee, never from the merchant name. If you usually write the same note there, at that time of day ("Breakfast" in the morning, "Lunch" at midday), it is filled in. If your notes there vary, the AI picks the one that fits the time and amount best, or none; it never writes a new one. Without such notes the note stays empty. You can change or clear it on the inbox card. To build an automation rule on the merchant text, use its **Merchant** condition.
+
+The category is the first that applies:
+
+1. your automation rules and the payee's default category (see [Categories](/transactions/categories/) and [Payees](/transactions/payees/));
+2. the category you most often used for that payee in the last 12 months. The AI doesn't change it;
+3. AI categorization, when it is set up. The notification waits up to 8 seconds for the answer. If it takes longer, the notification says `categorizing…` and the category is filled in a moment later;
+4. your default category.
+
+A payee MoneyMatter matched on its own is only a suggestion. When you confirm the payment, or change its payee on the inbox card or by editing it, MoneyMatter saves the merchant name as an alias of that payee, so the next payment with the same name gets it right with no matching and no AI. A payee the payment created for itself is merged into the one you chose.
+
+### Bank-connected accounts
+
+A connected account doesn't accept hand-written transactions, so a payment on one is stored as a **planned** transaction and the notification says `Noted … the bank sync will confirm it`. When the bank reports its own transaction, it settles the planned one in place: no duplicate, and your category and payee stay.
+
+The bank's amount can differ from what Wallet showed (a tip, a foreign-currency hold). It still settles the payment when the amounts are within 25%, the dates are within 7 days, and the bank's merchant text shares words with the merchant you paid. City and shop-type words such as `Lisbon` or `Cafe` don't count, because different shops share them. A bank text that clearly belongs to another payee never settles it.
+
+If the bank never reports a matching transaction within 7 days, the planned payment appears under **Not confirmed by the bank** on the iOS Automation page. If the bank's own transaction is already there under another description, delete the note; otherwise keep it. A planned payment that the bank sync hasn't settled can also be merged with the bank's row in [Reconciliation](/transactions/reconciliation/).
+
+<Aside type="note" title="A limit with Enable Banking">
+When a bank connected through Enable Banking first reports a payment as pending and later books it at a different amount, the bank sync can't link the two, and both rows appear. This happens with or without iOS Automation. Delete the extra row.
+</Aside>
+
+On a manual account there is no bank to wait for. The transaction is final and counts in the balance at once.
+
+### Repeats
+
+The same payment can arrive twice: the automation fires twice, you run the shortcut by hand, or two automations cover one card. A second tap with the same card, merchant and amount within 20 seconds of a logged one is treated as a repeat. The notification says `Already logged …` and nothing is added. A request that carries no time of its own, such as one from a script, is treated as a repeat inside two minutes.
+
+The iOS 26 shortcut builds its idempotency key from the card, merchant, amount and the minute, so two identical taps inside one calendar minute share a key and the second is reported as already logged. Two identical payments in different minutes, for example two coffees a minute apart, stay two payments. If one of them is missed, add it by hand.
+
+### Payments that wait
+
+A payment that can't be logged yet is kept, not dropped. The notification says why:
+
+| Notification starts with                | Why                                                  | What to do                                                   |
+| --------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------ |
+| `Not logged yet: link the card "…"`     | The card has no link.                                | Link the card under **Cards without a link**.                |
+| `Not logged yet: no EUR→GEL rate …`     | There is no exchange rate for that currency and date. | **Retry** it later from **Waiting payments**.                |
+| `Not logged yet: MoneyMatter could not process it …` | An unexpected error.                      | **Retry** it from **Waiting payments**.                      |
+| `Not logged yet: approve "…" as a payment source …` | The app or sender is waiting for your OK. | Approve it under **Sources waiting for your OK**.            |
+| `Not logged yet: add an AI model …`     | No AI model can read this notification.              | Add a model under **Settings**, **AI**, then **Retry**.      |
+| `Not logged yet: this month's AI allowance is used up …` | The monthly AI allowance is spent.     | **Retry** after it resets or once you add your own model.    |
+| `Not logged yet: today's limit of AI-read notifications …` | The daily limit is reached.      | **Retry** tomorrow.                                          |
+| `Waiting: the AI quota of … is used up. Retrying automatically …` | The AI connection's usage limit or rate limit is reached. | Nothing: MoneyMatter tries again by itself, after 5 minutes, 15 minutes, an hour and so on (seven tries over about a day and a half), or later when the provider reports a later reset time. **Retry** tries at once. If you have another AI connection, **Parse with …** reads the payment with it; MoneyMatter never switches connections by itself. |
+| `Waiting: … cannot take AI requests right now. Retrying automatically …` | The AI provider is down or overloaded. | The same as above: MoneyMatter tries again by itself. |
+| `Waiting: … No more automatic tries …` | The automatic tries are used up (about a day and a half). | **Retry** once the quota resets or the provider is back, or **Parse with …** another connection. |
+| `Needs your OK in MoneyMatter: …`       | A transfer between your own accounts, a text MoneyMatter isn't sure about, an amount the AI read that the notification doesn't print, or no matching account. | Open the [Automation inbox](/transactions/reconciliation/#the-automation-inbox), or press **Log it** under **Waiting payments**. |
+
+On the **iOS Automation** page, **Cards without a link** shows each card that has payments waiting. Click **Link**, choose the account, and MoneyMatter offers to log the waiting payments right away. A bank notification that shows only digits is listed here too, as the source and the digits. **Waiting payments** lists everything else with **Retry** and **Dismiss**, and **Open in the inbox** when a card is waiting for you. **Show recent payments** lists what the shortcut sent lately, tap or notification, and what became of each one.
+
+<Screenshot
+  src="/screenshots/integrations/ios-automation-waiting.png"
+  alt="The iOS Automation page with a Cards without a link section showing Example Visa with two payments waiting and a Link button, and a Waiting payments section with one payment, its reason, and Retry and Dismiss buttons."
+  hint="Open /accounts/integrations/ios-automation as the docs test user after sending two ingest requests for an unlinked card and one with a missing rate. Crop to the two sections."
+/>
+
+Payments are kept in the list for 90 days after they are logged, refused or dismissed. If a payment needs attention and has no card of its own, you also get an **Assistant** notification, at most once a day for each reason. See [Assistant notifications](/settings/notifications/#assistant-notifications).
+
+## Troubleshooting
+
+### Nothing arrives from a notification
+
+Work through the list:
+
+1. Open the shortcut in the Shortcuts app and check that both triggers show **Automation** on. Imported triggers start off.
+2. Open the **Notification** trigger and check that the app is in the list. Only Wallet and Messages come with the shortcut. Your bank's app and your mail app are not added for you.
+3. Look at **Show recent payments** on the iOS Automation page. A notification that reached MoneyMatter is listed there with its status, **Ignored** and **Waiting** included.
+4. If nothing is listed, the shortcut stopped it on the phone, or the server dropped it. Check the [amount check](#the-amount-check): a **Strict** level won't pass `Payment 43.60` with no currency.
+5. If it's listed as waiting, read the reason under **Waiting payments**.
+
+### A notification is listed as ignored, but it was a payment
+
+The AI read it as something else. Open it under **Show recent payments** to see the reason. A message that asks you to pay, or says that money is due, is information, not a payment. If you hit a case that is wrong, [open an issue](https://github.com/letehaha/moneymatter/issues) with the notification's wording, with the personal details removed.
+
+### The same payment appears twice
+
+Check [Suggestions](/transactions/reconciliation/#suggestions) in Reconciliation. If MoneyMatter spotted the pair, merge it there. If not, select both rows on the **Transactions** tab and merge them.
+
+### The shortcut says the setup code is missing or could not be read
+
+"No MoneyMatter setup code was entered" means the question at import was skipped. "The MoneyMatter setup code could not be read" means the code was cut short or changed on the way. Generate a new code on the iOS Automation page, add the shortcut again and paste the whole code when it asks. A code is shown once and carries a new token, so a code from before a password reset no longer works.
+
+### The shortcut says "unauthorized" or nothing happens (401)
+
+The token is missing, mistyped, revoked or expired. Check that the header reads `Bearer`, a space, and then the whole token. Open **Devices** on the iOS Automation page and look at **Last used**: if it is old, the requests aren't getting through. A password reset revokes all tokens, so create a new one. After 20 wrong tokens in 15 minutes from one address, even a correct token is refused for a while.
+
+### A 403 page from Cloudflare
+
+If the answer is an HTML page rather than JSON, the gateway in front of MoneyMatter refused the request before it reached the app. Check that the shortcut sends `CF-Access-Client-Id` and `CF-Access-Client-Secret`, that the service token hasn't expired, and that the Access policy allows service tokens on the path `/api/v1/ingest/`. See [Self-hosting](/getting-started/self-hosting/#reverse-proxies-with-access-control) for the setup.
+
+### "MoneyMatter is busy updating your currency"
+
+Changing your base currency locks writes while it recalculates your data, usually for under a minute. A payment sent in that moment is not saved. Run the shortcut again, or add the payment by hand.
+
+### The payment shows "iOS sent no amount or merchant"
+
+Sometimes iOS runs the automation with an empty amount or merchant. MoneyMatter refuses an empty payment rather than guess. It is not logged and cannot be retried: open **Show recent payments** to see it listed as refused, and add the payment by hand.
+
+### The card was renamed
+
+If you rename a card in Wallet, its payments arrive under the new name and wait for a link. Link the new name under **Cards without a link**, or edit the old link with the new name.
+
+### The amount is wrong by a factor of ten or a thousand
+
+The amount text may use separators in a way MoneyMatter can't tell apart: `1,234` is read as 1234, and `1,23` as 1.23. Open **Show recent payments** to see the amount exactly as the shortcut sent it. If it's a case you can reproduce, [open an issue](https://github.com/letehaha/moneymatter/issues) with that text.
+
+### Nothing arrives for one card
+
+The automation fires only for the cards you chose when you created it. On iOS 26, open it in Shortcuts, tap **Transaction** and check the card list. On iOS 27, open the shortcut and check its **Transaction** trigger.
+
+## Sharing the shortcut
+
+The ready-made shortcuts are the signed files that your MoneyMatter instance serves from `/shortcuts/`. Whoever imports one still enters their own setup code or token, so the file is safe to share.

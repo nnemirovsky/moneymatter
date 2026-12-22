@@ -13,6 +13,8 @@ export const AI_FEATURE_SETTING_IDS: Record<ConfigurableAIFeature, string> = {
   [AI_FEATURE.receiptParsing]: 'ai-feature-receipt-parsing',
   [AI_FEATURE.trackerMatching]: 'ai-feature-tracker-matching',
   [AI_FEATURE.transferMatching]: 'ai-feature-transfer-matching',
+  [AI_FEATURE.notificationParsing]: 'ai-feature-notification-parsing',
+  [AI_FEATURE.duplicateMatching]: 'ai-feature-duplicate-matching',
 };
 
 export const AI_CUSTOM_INSTRUCTIONS_SETTING_ID = 'ai-custom-instructions';

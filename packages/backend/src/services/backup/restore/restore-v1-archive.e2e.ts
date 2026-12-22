@@ -1,4 +1,4 @@
-import { BACKUP_FORMAT_VERSION } from '@bt/shared/types';
+import { BACKUP_FORMAT_VERSION, TRANSACTION_TYPES } from '@bt/shared/types';
 import { t } from '@i18n/index';
 import { beforeEach, describe, expect, it } from '@jest/globals';
 import * as helpers from '@tests/helpers';
@@ -40,6 +40,14 @@ describe('Restoring a format version 1 backup (cents to decimals)', () => {
 
     const archive = await helpers.exportParsedBackup();
     expect(archive.manifest.formatVersion).toBe(BACKUP_FORMAT_VERSION);
+
+    // An archive written before transactions carried a zone restores them as Unknown.
+    const restoredTransactions = helpers.backupRows({ archive, name: 'transactions' });
+    expect(restoredTransactions).toHaveLength(3);
+    for (const transaction of restoredTransactions) {
+      expect(transaction.timeZone ?? null).toBeNull();
+      expect(transaction.utcOffsetMinutes ?? null).toBeNull();
+    }
 
     const accounts = helpers.backupRows({ archive, name: 'accounts' });
     const checking = helpers.findBackupRow({ rows: accounts, key: 'name', value: 'Checking' });
@@ -207,6 +215,46 @@ describe('Restoring a format version 1 backup (cents to decimals)', () => {
     });
     helpers.expectDecimal({ actual: refund.amount, expected: '80' });
     helpers.expectDecimal({ actual: refund.refAmount, expected: '320.4' });
+  });
+
+  it('round-trips a KWD ledger with 3-decimal amounts through export and restore', async () => {
+    await helpers.addUserCurrencies({ currencyCodes: ['KWD'], raw: true });
+    const account = await helpers.createAccount({
+      payload: helpers.buildAccountPayload({ currencyCode: 'KWD', initialBalance: 100.555 }),
+      raw: true,
+    });
+    await helpers.createTransaction({
+      payload: helpers.buildTransactionPayload({
+        accountId: account.id,
+        amount: 1.234,
+        transactionType: TRANSACTION_TYPES.expense,
+      }),
+      raw: true,
+    });
+
+    const firstExport = await helpers.exportBackup();
+    const first = helpers.parseBackupArchive({ buffer: firstExport.body });
+    const [exportedAccount] = helpers.backupRows({ archive: first, name: 'accounts' });
+    helpers.expectDecimal({ actual: exportedAccount!.initialBalance, expected: '100.555' });
+    helpers.expectDecimal({ actual: exportedAccount!.currentBalance, expected: '99.321' });
+    const [exportedTransaction] = helpers.backupRows({ archive: first, name: 'transactions' });
+    helpers.expectDecimal({ actual: exportedTransaction!.amount, expected: '1.234' });
+
+    await helpers.restoreBackupAndWait({ fileContent: firstExport.body.toString('base64') });
+
+    const [restored] = await helpers.getAccounts();
+    expect(restored!.initialBalance).toBe(100.555);
+    expect(restored!.currentBalance).toBe(99.321);
+    const [transaction] = (await helpers.getTransactions({ raw: true }))!;
+    expect(Number(transaction!.amount)).toBe(1.234);
+
+    const second = await helpers.exportParsedBackup();
+    for (const name of ['accounts', 'transactions', 'balances']) {
+      expect({ name, rows: helpers.canonicalBackupRows({ rows: second.readData({ name }) }) }).toEqual({
+        name,
+        rows: helpers.canonicalBackupRows({ rows: first.readData({ name }) }),
+      });
+    }
   });
 
   it('rejects an amount that is not a number with a 422', async () => {

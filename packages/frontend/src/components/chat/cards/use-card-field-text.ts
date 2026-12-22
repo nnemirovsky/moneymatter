@@ -80,7 +80,10 @@ export const useCardFieldText = () => {
       const unknown = current && !name && !written && NAMED_FROM_APP_LISTS.has(kind) && LOOKS_LIKE_ID.test(String(id));
       if (unknown) return { text: t('chat.cards.noValue') };
 
-      const hasLogo = name !== null && (kind === 'payee' || kind === 'account' || kind === 'category');
+      // The source the card carries is drawn with its app icon, whatever text names it.
+      const hasLogo =
+        (name !== null && (kind === 'payee' || kind === 'account' || kind === 'category')) ||
+        (kind === 'notificationSource' && lookups.notificationSource() !== null);
       const currency = kind === 'account' && name !== null ? lookups.accountCurrency({ id: String(id) }) : null;
 
       return {
@@ -146,6 +149,8 @@ export const useCardFieldText = () => {
     const { field, lookups, currencyCode } = context;
     const displayKind = field.display?.kind ?? 'text';
 
+    // `null` is a choice here: threads are never deleted.
+    if (value === null && field.path === 'retentionDays') return [{ text: t('chat.cards.retentionNever') }];
     if (value === null || value === undefined || value === '') return [{ text: t('chat.cards.noValue') }];
 
     if (displayKind === 'entity') return entityParts({ ...context, value, current });

@@ -25,7 +25,9 @@ vi.mock('@/components/notification-center', () => ({ useNotificationCenter: () =
 
 const i18n = createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false, messages: { en: {} } });
 
-const mountRows = ({ category = 'watchlistAlerts' }: { category?: 'watchlistAlerts' | 'appUpdates' } = {}) =>
+const mountRows = ({
+  category = 'watchlistAlerts',
+}: { category?: 'watchlistAlerts' | 'assistant' | 'appUpdates' } = {}) =>
   mount(NotificationChannelRows, { props: { category }, global: { plugins: [i18n] } });
 
 const channelBox = ({
@@ -90,5 +92,15 @@ describe('notification-channel-rows', () => {
     for (const channel of ['inApp', 'push', 'browser', 'email']) {
       expect(channelBox({ wrapper, channel, category: 'appUpdates' })).toBeUndefined();
     }
+  });
+
+  it('offers no email for the assistant, which never sends one', () => {
+    settings.value = {};
+    pushConfig.value = { enabled: false };
+    const wrapper = mountRows({ category: 'assistant' });
+
+    expect(channelBox({ wrapper, channel: 'inApp', category: 'assistant' })).toBeDefined();
+    expect(channelBox({ wrapper, channel: 'push', category: 'assistant' })).toBeDefined();
+    expect(channelBox({ wrapper, channel: 'email', category: 'assistant' })).toBeUndefined();
   });
 });

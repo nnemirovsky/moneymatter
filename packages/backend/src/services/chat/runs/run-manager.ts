@@ -8,8 +8,10 @@ import {
 import { logger } from '@js/utils/logger';
 import ChatMessages from '@models/chat-messages.model';
 import { type AIClientResult } from '@services/ai/ai-client-factory';
+import { emitChatRunFinished } from '@services/assistant-push/emit-assistant-push';
 import { randomUUID } from 'node:crypto';
 
+import { endBridgeRun } from '../bridge/bridge-runs';
 import { createTextPolicy } from '../prompt/text-policy';
 import type { ChatRunner } from '../runners/types';
 import { notifyThreadUpdated } from '../threads/thread-events';
@@ -166,7 +168,7 @@ async function executeRun(input: ChatRunInput): Promise<void> {
     await finishRun({ input, recorder, emit, end });
   } finally {
     control.dispose();
-    await Promise.allSettled([lease.stop(), releaseRunSlots({ userId, threadId, runId })]);
+    await Promise.allSettled([lease.stop(), releaseRunSlots({ userId, threadId, runId }), endBridgeRun({ runId })]);
   }
 }
 
@@ -227,6 +229,11 @@ async function finishRun({
       });
       await expireRunStream({ runId });
     },
+  });
+  // After the stored message is final: the push decides on the cards the run left.
+  await attempt({
+    label: 'assistant push',
+    step: () => emitChatRunFinished({ userId, threadId, messageId, status: end.status }),
   });
   notifyThreadUpdated({ userId, threadId });
 }

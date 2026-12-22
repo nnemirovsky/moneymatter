@@ -49,6 +49,7 @@ import VentureEvents from '@models/venture/venture-events.model';
 import VenturePlatforms from '@models/venture/venture-platforms.model';
 import { countCategoryTransactions } from '@services/categories/count-category-transactions';
 import { applyCurrencyOverrides } from '@services/currencies/effective-currency';
+import { isUnconfirmedIngest } from '@services/ingest/ingest-markers';
 import { canUserAccessResource } from '@services/sharing/auth/can-user-access-resource.service';
 import { getSubscriptionTagIds } from '@services/subscriptions/subscription-tags';
 import { isLinkedLeg } from '@services/transactions/payment-legs';
@@ -82,6 +83,8 @@ export interface LoadedEntity {
   legs?: Transactions[];
   /** The currencies of the money arguments of a card whose target has no row yet, so they cannot travel on it. */
   moneyCurrencies?: MoneyCurrencies;
+  /** The row is a transaction the ingest pipeline wrote that still waits for the owner's decision. */
+  automationCreated?: boolean;
 }
 
 /**
@@ -282,10 +285,12 @@ export const ENTITY_LOADERS: Partial<Record<ChatEntityKind, EntityLoader>> = {
         : { ...withRelated, row: { ...withRelated.row, paymentLegs: await currentPaymentLegs({ userId, id }) } };
 
     const [destination] = args?.destinationAmount === undefined ? [] : await keepVisibleRows({ userId, rows: twins });
-    return withMoneyCurrencies({
+    const entity = withMoneyCurrencies({
       entity: withLegs,
       currencies: destination ? { destinationAmount: destination.currencyCode } : null,
     });
+
+    return isUnconfirmedIngest({ externalData: record.externalData }) ? { ...entity, automationCreated: true } : entity;
   },
 
   account: owned({

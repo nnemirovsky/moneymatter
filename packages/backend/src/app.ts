@@ -11,9 +11,13 @@ import path from 'path';
 import { initializeBackgroundJobs, shutdownBackgroundJobs } from './background-jobs';
 import { API_PREFIX } from './config';
 import { registerAiCategorizationListeners } from './services/ai-categorization';
+import { registerAssistantPushListeners } from './services/assistant-push/assistant-push-listeners';
 import { initializeBankProviders } from './services/bank-data-providers/initialize-providers';
 import { seedBrandLogos } from './services/brand-logos';
+import { registerInboxListeners } from './services/chat/inbox/inbox-listeners';
 import { initializeExchangeRateProviders } from './services/exchange-rates/providers';
+import { registerIngestTransferListeners } from './services/ingest/conversion/transfer-listeners';
+import { registerDuplicateScanListeners } from './services/ingest/dedup/event-listeners';
 import { registerPayeeNoteBackfillListeners } from './services/payees';
 import { registerSubscriptionMatchingListeners } from './services/subscriptions';
 import { registerTagReminderListeners } from './services/tag-reminders';
@@ -36,6 +40,10 @@ registerAiCategorizationListeners();
 registerTagReminderListeners();
 registerSubscriptionMatchingListeners();
 registerPayeeNoteBackfillListeners();
+registerDuplicateScanListeners();
+registerInboxListeners();
+registerAssistantPushListeners();
+registerIngestTransferListeners();
 
 // Populate the shared brand-logo cache from the bundled seed. Skipped under
 // test (suites seed explicitly). Fire-and-forget: a seed failure must not block

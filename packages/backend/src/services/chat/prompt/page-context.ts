@@ -3,7 +3,6 @@ import type { ChatEntityKind, ChatEntityRef, ChatPageContext } from '@bt/shared/
 import { entityKey, lookupEntities } from '../toolkit/entity-ownership';
 import type { UntrustedKind } from './untrusted';
 
-/** The filter keys that carry ids, and the kind of row each one names. */
 /** A filter key names ids of one kind, either to include them or (an `excluded…` key) to leave them out. */
 const FILTER_ID_KEYS: Array<{ pattern: RegExp; kind: ChatEntityKind }> = [
   { pattern: /^(excluded)?account(Id|Ids)$/i, kind: 'account' },

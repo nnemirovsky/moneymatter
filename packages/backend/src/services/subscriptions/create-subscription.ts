@@ -22,6 +22,7 @@ import {
   assertAmountCurrencyConsistent,
   assertAutoRecordAccountIsManual,
   assertAutoRecordConsistent,
+  assertDueDateRuleHasSchedule,
   assertRecurrenceConsistent,
   assertSemiMonthlyDaysConsistent,
   resolveAnchorDay,
@@ -108,6 +109,7 @@ export const createSubscription = withTransaction(
     }
 
     await validateRulePayeesOwnership({ rules: matchingRules.rules, userId });
+    assertDueDateRuleHasSchedule({ matchingRules, dueDate });
 
     const uniqueTagIds = [...new Set(tagIds)];
     await validateTagsOwnership({ tagIds: uniqueTagIds, userId });

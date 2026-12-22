@@ -12,6 +12,7 @@ import type Transactions from '@models/transactions.model';
 import { getLinkDayStart } from '@services/accounts/seam';
 import { calculateRefAmount } from '@services/calculate-ref-amount.service';
 import { restoreMatchedRow } from '@services/transactions/planned-matching/manual-match';
+import { deriveZoneUpdate } from '@services/transactions/recorded-zone';
 import { findNonTrashableIds } from '@services/transactions/trash/find-non-trashable-ids';
 import { getUserTimezone } from '@services/user-settings/get-user-timezone';
 import { Op } from 'sequelize';
@@ -65,7 +66,7 @@ const applyModification = async ({ row, update }: { row: Transactions; update: S
     quoteCode: row.refCurrencyCode,
   });
   // Note, category, payee and other user annotations are not owned by the feed.
-  await row.update({ amount, refAmount, time, transactionType });
+  await row.update({ amount, refAmount, time, ...deriveZoneUpdate({ time, stored: row }), transactionType });
 };
 
 export const applyPlaidChanges = async ({

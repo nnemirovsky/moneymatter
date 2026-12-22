@@ -1,4 +1,5 @@
 import { api } from '@/api/_api';
+import { viewingTimeZone } from '@/js/helpers/time-zone';
 import type {
   EntityLogoWritePayload,
   RecordId,
@@ -231,6 +232,7 @@ export const markSubscriptionPeriodPaid = async ({
   if (createTransaction !== undefined) payload.createTransaction = createTransaction;
   if (amount !== undefined) payload.amount = amount;
   if (time !== undefined) payload.time = time.toISOString();
+  if (createTransaction) payload.timeZone = viewingTimeZone.value;
   if (accountId !== undefined) payload.accountId = accountId;
 
   return api.post(`/subscriptions/${id}/periods/${periodId}/pay`, Object.keys(payload).length ? payload : undefined);
@@ -305,4 +307,17 @@ export const getSubscriptionPayPreview = async ({
   periodId?: string;
 }): Promise<SubscriptionPayPreview> => {
   return api.get(`/subscriptions/${id}/pay-preview`, { periodId });
+};
+
+export const updateSubscriptionPeriodNotes = async ({
+  id,
+  periodId,
+  notes,
+}: {
+  id: string;
+  periodId: string;
+  /** `null` or a blank string clears the note. */
+  notes: string | null;
+}): Promise<SubscriptionPeriodModel> => {
+  return api.patch(`/subscriptions/${id}/periods/${periodId}`, { notes });
 };

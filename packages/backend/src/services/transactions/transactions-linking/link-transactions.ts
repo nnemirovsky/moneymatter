@@ -13,6 +13,9 @@ import { findTransactions, updateTransactions } from '@models/transactions-query
 import * as Transactions from '@models/transactions.model';
 import { withTransaction } from '@root/services/common/with-transaction';
 import { assertNotValuation } from '@services/accounts/valuation-row';
+import { settleTransactionCards } from '@services/chat/inbox/inbox-resolution';
+import { DOMAIN_EVENTS, eventBus } from '@services/common/event-bus';
+import { runAfterCommit } from '@services/common/run-after-commit';
 import { assertTxWriteAccess } from '@services/sharing/auth/authorize-account-write.service';
 import { assertNotInPayment } from '@services/transactions/payment-legs';
 import { validateRefundLinks } from '@services/tx-refunds/validate-refund-links';
@@ -62,10 +65,13 @@ export const linkTransactions = withTransaction(
     userId,
     ids,
     ignoreBaseTxTypeValidation,
+    announce = true,
   }: {
     userId: number;
     ids: [baseTxId: string, oppositeTxId: string][];
     ignoreBaseTxTypeValidation?: boolean;
+    /** False when the caller settles the ingest requests itself, so no transfer-logged event follows. */
+    announce?: boolean;
   }): Promise<[baseTx: Transactions.default, oppositeTx: Transactions.default][]> => {
     try {
       const result: ResultStruct[] = [];
@@ -179,6 +185,16 @@ export const linkTransactions = withTransaction(
           results.find((tx) => tx.id === baseTxId),
           results.find((tx) => tx.id === oppositeTxId),
         ] as ResultStruct);
+
+        // Linking is the owner's word on both legs: their confirm cards and any "link as transfer?"
+        // card about them are answered.
+        await settleTransactionCards({ transactionIds: [baseTxId, oppositeTxId], markConfirmed: true });
+        if (announce) {
+          await runAfterCommit({
+            fn: () =>
+              eventBus.emit(DOMAIN_EVENTS.TRANSFER_LOGGED, { userId, transactionIds: [baseTxId, oppositeTxId] }),
+          });
+        }
       }
 
       return result;

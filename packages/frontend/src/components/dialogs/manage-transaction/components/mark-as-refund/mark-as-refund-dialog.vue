@@ -541,19 +541,19 @@ const saveState = () => {
             "
             @click="selectTempSplit(null)"
           >
-            <div class="flex items-center gap-2">
+            <div class="flex min-w-0 items-center gap-2">
               <div
                 class="size-3 shrink-0 rounded-full"
                 :style="{ backgroundColor: getMainCategoryInfo(pendingTransaction).color }"
               />
-              <span class="text-sm font-medium">
+              <span class="min-w-0 text-sm font-medium wrap-anywhere">
                 {{ getMainCategoryInfo(pendingTransaction).name }}
               </span>
               <span class="text-muted-foreground text-xs">
                 {{ $t(`${KEY}.mainCategoryLabel`) }}
               </span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="ml-2 flex shrink-0 items-center gap-2">
               <span class="text-sm tabular-nums">
                 {{
                   formatUIAmount(getMainCategoryInfo(pendingTransaction).amount, {
@@ -578,16 +578,16 @@ const saveState = () => {
             "
             @click="selectTempSplit(split.id)"
           >
-            <div class="flex items-center gap-2">
+            <div class="flex min-w-0 items-center gap-2">
               <div
                 class="size-3 shrink-0 rounded-full"
                 :style="{ backgroundColor: getSplitCategoryInfo(split).color }"
               />
-              <span class="text-sm font-medium">
+              <span class="min-w-0 text-sm font-medium wrap-anywhere">
                 {{ getSplitCategoryInfo(split).name }}
               </span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="ml-2 flex shrink-0 items-center gap-2">
               <span class="text-sm tabular-nums">
                 {{ formatUIAmount(split.amount, { currency: pendingTransaction.currencyCode }) }}
               </span>

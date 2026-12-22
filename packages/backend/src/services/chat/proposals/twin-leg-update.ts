@@ -11,6 +11,7 @@ import { ToolInputError } from './placeholders';
  */
 const SHARED_TRANSFER_FIELDS = [
   'time',
+  'timeZone',
   'note',
   'externalUrl',
   'externalReference',

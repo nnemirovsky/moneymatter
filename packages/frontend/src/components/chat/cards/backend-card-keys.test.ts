@@ -1,6 +1,6 @@
 import enChat from '@/i18n/locales/chunks/en/pages/chat.json';
 import ukChat from '@/i18n/locales/chunks/uk/pages/chat.json';
-import type { ChatCardConflictReason } from '@bt/shared/types';
+import { CHAT_TOOL_FIELD_LABEL_KEYS, type ChatCardConflictReason } from '@bt/shared/types';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -8,11 +8,14 @@ import { describe, expect, it } from 'vitest';
 /** The chat services of the backend, which emit i18n keys that cards, notices, warnings and run errors carry to the client. */
 const BACKEND_CHAT_DIR = `${resolve(import.meta.dirname, '../../../../../backend/src/services/chat')}/`;
 
-/** The families the client renders: a card and the parts around it, and a failed run. */
-const EMITTED_KEY = /['"`](chat\.(?:cards|stale|warnings|notices|errors)\.[A-Za-z0-9_.]+)['"`]/g;
+/** The families the client renders: a card and the parts around it, a failed run, and the CLI bridge's busy refusal. */
+const EMITTED_KEY = /['"`](chat\.(?:(?:cards|stale|warnings|notices|errors)\.[A-Za-z0-9_.]+|cli[A-Za-z]+))['"`]/g;
 
 /** `describeRunFailure` builds `chat.errors.${code}` from the code it passes to `failure({ code })`. */
 const RUN_FAILURE_CODE = /failure\(\{ code: '([A-Za-z]+)' \}\)/g;
+
+/** Keys the chat services name without a literal this scan can see. */
+const NAMED_ELSEWHERE_KEYS = ['chat.cliBusy'];
 
 const isTestFile = ({ path }: { path: string }) => /\.(unit|e2e|test|spec)\.ts$/.test(path);
 
@@ -77,7 +80,11 @@ const missingFrom = ({ messages, keys }: { messages: unknown; keys: string[] }) 
 describe('keys the backend emits for cards', () => {
   const emitted = readEmittedKeys();
   const keys = [
-    ...new Set([...emitted.keys(), ...Object.keys(CONFLICT_REASON_KEYS).map((reason) => `chat.cards.${reason}`)]),
+    ...new Set([
+      ...emitted.keys(),
+      ...Object.keys(CONFLICT_REASON_KEYS).map((reason) => `chat.cards.${reason}`),
+      ...NAMED_ELSEWHERE_KEYS,
+    ]),
   ].sort();
 
   it('finds the keys in the backend source', () => {
@@ -92,6 +99,7 @@ describe('keys the backend emits for cards', () => {
         'chat.notices.stepLimit',
         'chat.errors.timeout',
         'chat.errors.rateLimited',
+        'chat.notices.waitingForCli',
       ]),
     );
   });
@@ -117,5 +125,21 @@ describe('keys the backend emits for cards', () => {
 
   it('has every key in the uk locale', () => {
     expect(missingFrom({ messages: ukChat, keys })).toEqual([]);
+  });
+});
+
+describe('the per-tool field labels', () => {
+  const read = ({ messages, key }: { messages: unknown; key: string }) =>
+    key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], messages);
+
+  it('has a name in en and uk for every label a tool overrides', () => {
+    for (const [tool, labels] of Object.entries(CHAT_TOOL_FIELD_LABEL_KEYS)) {
+      for (const [path, key] of Object.entries(labels)) {
+        const name = `${tool}.${path} -> ${key}`;
+
+        expect(typeof read({ messages: { chat: enChat.chat }, key }), name).toBe('string');
+        expect(typeof read({ messages: { chat: ukChat.chat }, key }), `${name} (uk)`).toBe('string');
+      }
+    }
   });
 });

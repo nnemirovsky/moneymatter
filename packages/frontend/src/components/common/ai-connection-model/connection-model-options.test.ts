@@ -9,6 +9,21 @@ import {
 } from './connection-model-options';
 
 const OLLAMA = { provider: AI_PROVIDER.custom, model: 'llama3.2' } as const;
+const CLAUDE_CODE = { provider: AI_PROVIDER.claudeCode, model: 'sonnet' } as const;
+
+describe('formatConnectionModelName', () => {
+  it('names a subscription alias as the moving one it is, and a versioned id as it is', () => {
+    expect(formatConnectionModelName({ provider: AI_PROVIDER.claudeCode, model: 'haiku' })).toBe('haiku (latest)');
+    expect(formatConnectionModelName({ provider: AI_PROVIDER.claudeCode, model: 'claude-haiku-5-5' })).toBe(
+      'claude-haiku-5-5',
+    );
+  });
+
+  it('shows any other model id as it is', () => {
+    expect(formatConnectionModelName(OLLAMA)).toBe('llama3.2');
+    expect(formatConnectionModelName({ provider: AI_PROVIDER.claudeCode, model: 'unlisted' })).toBe('unlisted');
+  });
+});
 
 describe('buildConnectionModelOptions', () => {
   it('starts with the connection default and lists the other models the provider serves', () => {
@@ -33,6 +48,20 @@ describe('buildConnectionModelOptions', () => {
     });
 
     expect(options.map((option) => option.value)).toEqual([CONNECTION_DEFAULT_MODEL_VALUE, 'qwen2.5']);
+  });
+
+  it('keeps an alias and the version it points at apart, so a user can follow the latest or pin one', () => {
+    const options = buildConnectionModelOptions({
+      connection: { ...CLAUDE_CODE, model: 'claude-sonnet-5-5' },
+      liveModels: ['sonnet', 'claude-sonnet-5-5', 'claude-opus-5-5'],
+      selectedModelId: null,
+    });
+
+    expect(options.map(({ value, name }) => [value, name])).toEqual([
+      [CONNECTION_DEFAULT_MODEL_VALUE, 'claude-sonnet-5-5'],
+      ['sonnet', 'sonnet (latest)'],
+      ['claude-opus-5-5', 'claude-opus-5-5'],
+    ]);
   });
 
   it('keeps a stored model the provider no longer lists, so the select can still show it', () => {
@@ -69,18 +98,5 @@ describe('findSelectedConnectionModelOption', () => {
 
   it('selects nothing for a model that is not offered', () => {
     expect(findSelectedConnectionModelOption({ options, modelId: 'missing' })).toBeNull();
-  });
-});
-
-describe('formatConnectionModelName', () => {
-  it('names a model the provider serves as the provider names it', () => {
-    expect(formatConnectionModelName({ provider: AI_PROVIDER.openai, model: 'gpt-4.1' })).toBe('gpt-4.1');
-  });
-
-  it('names a subscription model by its curated label', () => {
-    const label = formatConnectionModelName({ provider: AI_PROVIDER.claudeCode, model: 'haiku' });
-
-    expect(label).not.toBe('');
-    expect(label).toMatch(/Haiku/);
   });
 });

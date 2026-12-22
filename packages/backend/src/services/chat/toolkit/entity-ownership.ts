@@ -7,6 +7,7 @@ import ImportBatches from '@models/import-batches.model';
 import Holdings from '@models/investments/holdings.model';
 import Portfolios from '@models/investments/portfolios.model';
 import Securities from '@models/investments/securities.model';
+import Notifications from '@models/notifications.model';
 import Payees from '@models/payees.model';
 import Subscriptions from '@models/subscriptions.model';
 import Tags from '@models/tags.model';
@@ -41,6 +42,7 @@ const OWNED_MODELS: Partial<Record<ChatEntityKind, ModelStatic<Model>>> = {
   venturePlatform: VenturePlatforms,
   ventureDeal: VentureDeals,
   bankConnection: BankDataProviderConnections,
+  notification: Notifications,
   importBatch: ImportBatches,
 };
 
@@ -67,6 +69,7 @@ const LABEL_SOURCES: Partial<Record<ChatEntityKind, { attributes: string[]; labe
   venturePlatform: { attributes: ['name'], label: (row) => String(row.name) },
   ventureDeal: { attributes: ['name'], label: (row) => String(row.name) },
   bankConnection: { attributes: ['providerName'], label: (row) => String(row.providerName) },
+  notification: { attributes: ['title'], label: (row) => String(row.title) },
   vehicle: {
     attributes: ['year', 'make', 'model'],
     label: (row) => `${row.year} ${row.make} ${row.model}`,

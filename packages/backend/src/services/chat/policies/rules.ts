@@ -22,15 +22,21 @@ export const PREVIEW_RESOLVER_NAMES = [
   'mergeDuplicateTransactions',
   'restoreRemovedTransactions',
   'deleteImportBatch',
+  'changeBaseCurrency',
   'deleteExchangeRates',
   'applyTransactionAutomation',
   'applyPayeeTags',
   'ignorePayeeName',
   'revertSubscriptionPeriod',
+  'updateSubscriptionPeriod',
   'linkTransactionsToSubscription',
   'unlinkTransactionsFromSubscription',
   'budgetPlanAssignment',
   'goalCard',
+  'confirmIngestPayment',
+  'ingestRequest',
+  'notificationSource',
+  'chatSettings',
 ] as const;
 
 export type PreviewResolverName = (typeof PREVIEW_RESOLVER_NAMES)[number];
@@ -40,6 +46,7 @@ export type PreviewResolverName = (typeof PREVIEW_RESOLVER_NAMES)[number];
  * hand: a new tool of this weight is only treated as one once it is listed here.
  */
 export const HIGH_IMPACT_TOOLS: readonly string[] = [
+  'change_base_currency',
   'delete_import_batch',
   'unlink_account_from_bank_connection',
   'merge_duplicate_transactions',

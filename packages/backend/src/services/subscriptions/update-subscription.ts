@@ -30,6 +30,7 @@ import {
   assertAmountCurrencyConsistent,
   assertAutoRecordAccountIsManual,
   assertAutoRecordConsistent,
+  assertDueDateRuleHasSchedule,
   assertRecurrenceConsistent,
   assertSemiMonthlyDaysConsistent,
   findSubscriptionOrThrow,
@@ -142,6 +143,10 @@ export const updateSubscription = withTransaction(
     if (fields.matchingRules) {
       await validateRulePayeesOwnership({ rules: fields.matchingRules.rules, userId });
     }
+    assertDueDateRuleHasSchedule({
+      matchingRules: fields.matchingRules !== undefined ? fields.matchingRules : subscription.matchingRules,
+      dueDate: fields.dueDate !== undefined ? fields.dueDate : subscription.dueDate,
+    });
 
     const uniqueTagIds = tagIds !== undefined ? [...new Set(tagIds)] : undefined;
     if (uniqueTagIds !== undefined) {

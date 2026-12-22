@@ -1,4 +1,4 @@
-import { FEATURES } from '@bt/shared/types';
+import { FEATURES, USER_ROLES } from '@bt/shared/types';
 import { t } from '@i18n/index';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { captureTools, makeExtra, parseToolResult } from '@tests/helpers/mcp-tools';
@@ -27,10 +27,12 @@ const run = jest.fn(() => ({ ok: true }));
 const toolOf = ({
   access,
   lock,
+  allowReadOnly,
   feature,
 }: {
   access: ToolAccess;
   lock?: boolean;
+  allowReadOnly?: boolean;
   feature?: typeof FEATURES.budget_plan;
 }) =>
   captureTools({
@@ -39,6 +41,7 @@ const toolOf = ({
       toolset: 'core',
       access,
       lock,
+      allowReadOnly,
       feature,
       description: 'Does a thing.',
       input: { id: z.string() },
@@ -102,6 +105,18 @@ describe('registerDefinedTool', () => {
 
     await toolOf({ access: 'write' }).handler({ id: ID }, WRITE);
     await toolOf({ access: 'delete' }).handler({ id: ID }, DELETE);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs an allowReadOnly write for a read-only and a demo user, and still requires its scope', async () => {
+    const tool = toolOf({ access: 'write', allowReadOnly: true });
+    const scopes = ['finance:write'];
+
+    await tool.handler({ id: ID }, makeExtra({ scopes, readOnly: true }));
+    await tool.handler({ id: ID }, makeExtra({ scopes, role: USER_ROLES.demo }));
+    expect(run).toHaveBeenCalledTimes(2);
+
+    await expect(tool.handler({ id: ID }, READ)).rejects.toThrow(/finance:write/);
     expect(run).toHaveBeenCalledTimes(2);
   });
 

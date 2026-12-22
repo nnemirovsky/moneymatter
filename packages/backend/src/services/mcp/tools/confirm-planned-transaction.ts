@@ -1,5 +1,6 @@
-import { recordId } from '@common/lib/zod/custom-types';
-import { transactionTimeSchema } from '@controllers/transactions.controller/schemas';
+import { timeInputSchema } from '@common/lib/time-zones/resolve-time-input';
+import { resolveUserTimeInput } from '@common/lib/time-zones/resolve-user-time';
+import { ianaTimeZone, recordId } from '@common/lib/zod/custom-types';
 import { t } from '@i18n/index';
 import { NotFoundError, ValidationError } from '@js/errors';
 import { serializeTransactionTuple } from '@root/serializers/transactions.serializer';
@@ -17,10 +18,15 @@ export const confirmPlannedTransactionTool = defineTool({
     'Confirm a planned (upcoming) transaction once the money has moved: it becomes a real transaction and counts toward the account balance; on a bank-connected account it becomes a hand-entered transaction and the bank keeps the balance. A plan still dated in the future is moved to now unless time is given. Confirming settles the linked recurring payment period, if any. Find plans with search_transactions (isPlanned true) or get_planned_summary.',
   input: {
     transactionId: recordId().describe('ID of the planned transaction to confirm'),
-    time: transactionTimeSchema()
+    time: timeInputSchema()
       .optional()
       .describe(
-        "When the money actually moved (ISO 8601). Default: the plan's own date, or now when the plan is still in the future",
+        "When the money actually moved. Default: the plan's own date, or now when the plan is still in the future. Prefer the user's local wall time without an offset (e.g. 2026-10-21T16:00); never convert to UTC yourself",
+      ),
+    timeZone: ianaTimeZone()
+      .optional()
+      .describe(
+        "IANA zone the wall time is read in and the transaction records. Default: the zone the plan already has; a plan with none records the user's current zone",
       ),
   },
   run: async ({ userId, args }) => {
@@ -33,7 +39,8 @@ export const confirmPlannedTransactionTool = defineTool({
     // A confirmed plan is money that already moved, so a still-future date comes back to now,
     // as the web app does.
     const now = new Date();
-    const time = args.time ? new Date(args.time) : fetched.tx.time > now ? now : undefined;
+    const when = await resolveUserTimeInput({ userId, mode: 'update', value: args.time, timeZone: args.timeZone });
+    const time = when.time ?? (fetched.tx.time > now ? now : undefined);
 
     // The same update `PUT /transactions/:id` runs for `{ isPlanned: false }`, so the
     // subscription-period settlement applies here too.
@@ -42,6 +49,7 @@ export const confirmPlannedTransactionTool = defineTool({
       userId,
       isPlanned: false,
       ...(time && { time }),
+      ...(when.timeZone !== undefined && { timeZone: when.timeZone }),
     });
 
     // [base, opposite?]: the opposite leg exists for a transfer.

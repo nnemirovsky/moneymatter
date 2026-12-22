@@ -772,3 +772,55 @@ describe('Patch user settings', () => {
     });
   });
 });
+
+describe('Patch user settings – time zone keys', () => {
+  it('stores timezone, timeZoneSource and hourCycle and returns them on read', async () => {
+    const patched = await helpers.patchUserSettings({
+      raw: true,
+      patch: { timezone: 'Asia/Tbilisi', timeZoneSource: 'manual', hourCycle: 'h23' },
+    });
+
+    expect(patched.timezone).toBe('Asia/Tbilisi');
+    expect(patched.timeZoneSource).toBe('manual');
+    expect(patched.hourCycle).toBe('h23');
+
+    const fetched = await helpers.getUserSettings({ raw: true });
+    expect(fetched.timezone).toBe('Asia/Tbilisi');
+    expect(fetched.timeZoneSource).toBe('manual');
+    expect(fetched.hourCycle).toBe('h23');
+  });
+
+  it('removes hourCycle when it is patched to null', async () => {
+    await helpers.patchUserSettings({ raw: true, patch: { hourCycle: 'h12', locale: 'uk' } });
+
+    const patched = await helpers.patchUserSettings({ raw: true, patch: { hourCycle: null } });
+
+    expect(patched.hourCycle).toBeUndefined();
+    expect(patched.locale).toBe('uk');
+
+    const fetched = await helpers.getUserSettings({ raw: true });
+    expect(fetched.hourCycle).toBeUndefined();
+  });
+
+  it('rejects null for keys that cannot be cleared', async () => {
+    const res = await helpers.patchUserSettings({ patch: { timezone: null } as never });
+    expect(res.statusCode).toBe(ERROR_CODES.ValidationError);
+  });
+
+  it('rejects an invalid zone', async () => {
+    const res = await helpers.patchUserSettings({ patch: { timezone: '+04:00' } });
+    expect(res.statusCode).toBe(ERROR_CODES.ValidationError);
+
+    const unknown = await helpers.patchUserSettings({ patch: { timezone: 'Mars/Base' } });
+    expect(unknown.statusCode).toBe(ERROR_CODES.ValidationError);
+  });
+
+  it('leaves timezone alone when another key is patched', async () => {
+    await helpers.patchUserSettings({ raw: true, patch: { timezone: 'Asia/Tbilisi' } });
+
+    const patched = await helpers.patchUserSettings({ raw: true, patch: { locale: 'uk' } });
+
+    expect(patched.locale).toBe('uk');
+    expect(patched.timezone).toBe('Asia/Tbilisi');
+  });
+});

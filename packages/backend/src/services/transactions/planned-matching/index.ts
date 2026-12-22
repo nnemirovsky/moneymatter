@@ -64,14 +64,24 @@ interface MatchParams {
 
 /** Find the planned row an incoming bank/import transaction confirms and merge the bank's data into it. */
 export const tryMergeIntoPlanned = async ({ incoming, ...params }: MatchParams): Promise<Transactions | null> => {
-  const planned = await findPlannedMatch({ ...params, time: incoming.time });
+  const planned = await findPlannedMatch({
+    ...params,
+    time: incoming.time,
+    rawMerchantName: incoming.rawMerchantName,
+    note: incoming.note,
+  });
   if (!planned) return null;
 
   return mergeOrFallBack({
     target: planned,
     incoming,
     kind: 'planned',
-    merge: () => mergeIntoPlanned({ planned, incoming }),
+    merge: () =>
+      mergeIntoPlanned({
+        planned,
+        incoming,
+        amount: planned.amount.equals(params.amount) ? undefined : params.amount,
+      }),
   });
 };
 

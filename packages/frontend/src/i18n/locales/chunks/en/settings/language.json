@@ -14,6 +14,16 @@
         "requestNoteLink": "feature board",
         "action": "Contribute on Crowdin"
       },
+      "timeZone": {
+        "automatic": "Automatic (device): {zone}",
+        "clockLabel": "Clock",
+        "clock": {
+          "automatic": "Automatic (from language)",
+          "h23": "24-hour",
+          "h12": "12-hour"
+        },
+        "clockSaved": "Clock updated"
+      },
       "region": {
         "title": "Region"
       }

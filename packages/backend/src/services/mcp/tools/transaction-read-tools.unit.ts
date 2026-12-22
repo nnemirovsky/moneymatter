@@ -155,6 +155,15 @@ describe('search_transactions', () => {
     );
   });
 
+  it('passes trackerIds to the transactions query and rejects one that is not an id', async () => {
+    searchService.mockResolvedValue([] as never);
+
+    await call({ tool, args: { trackerIds: [ID_1], startDate: '2026-01-01' } });
+
+    expect(searchService).toHaveBeenCalledWith(expect.objectContaining({ userId: 42, trackerIds: [ID_1] }));
+    expect(schema.safeParse({ trackerIds: ['trip'] }).success).toBe(false);
+  });
+
   it('passes linkedAssetId to the transactions query and rejects one that is not an id', async () => {
     searchService.mockResolvedValue([] as never);
 

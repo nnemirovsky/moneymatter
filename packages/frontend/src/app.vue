@@ -22,12 +22,14 @@ import { useExchangeRates } from '@/composable/data-queries/currencies';
 import { useUserSettings } from '@/composable/data-queries/user-settings';
 import { useAiCategorizationEvents } from '@/composable/use-ai-categorization-events';
 import { useSSE } from '@/composable/use-sse';
+import { useDeviceTimeZoneSync } from '@/composable/use-device-time-zone-sync';
 import { currencyDisplayPreference, getDeviceTimezone } from '@/js/helpers';
+import { hourCyclePreference, resolveViewingTimeZone, viewingTimeZone } from '@/js/helpers/time-zone';
 import { ROUTES_NAMES } from '@/routes';
 import { useAuthStore, useCurrenciesStore, useRootStore } from '@/stores';
 import { useQueryClient } from '@tanstack/vue-query';
 import { storeToRefs } from 'pinia';
-import { watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
@@ -61,30 +63,37 @@ watch(
   },
   { immediate: true },
 );
-// Onboarding asks new users for their timezone. An onboarded user without one gets the device's
-// once, data loaded so far in UTC is refetched, and a toast that only the user closes says so.
-let isTimezoneSeeded = false;
 watch(
-  [userSettings, isAppInitialized, isBaseCurrencyExists],
-  async ([settings, initialized, onboarded]) => {
-    if (!settings || !initialized || !onboarded || settings.timezone || isTimezoneSeeded) return;
-    isTimezoneSeeded = true;
-    const timezone = getDeviceTimezone();
-    try {
-      await patchUserSettingsAsync({ timezone });
-    } catch {
-      return; // the mutation already shows the error
-    }
+  () => [userSettings.value?.timezone, userSettings.value?.timeZoneSource] as const,
+  () => {
+    viewingTimeZone.value = resolveViewingTimeZone({ settings: userSettings.value, deviceZone: getDeviceTimezone() });
+  },
+  { immediate: true },
+);
+watch(
+  () => userSettings.value?.hourCycle,
+  (value) => {
+    hourCyclePreference.value = value ?? null;
+  },
+  { immediate: true },
+);
+// Onboarding asks new users for their timezone, so the sync waits until it is done. An onboarded user
+// without a timezone gets the device's, and a toast that only the user closes says so.
+useDeviceTimeZoneSync({
+  settings: computed(() => (isAppInitialized.value && isBaseCurrencyExists.value ? userSettings.value : undefined)),
+  patch: patchUserSettingsAsync,
+  onSynced: ({ timezone, isFirst }) => {
     if (!isLoggedIn.value) return;
+    // The data loaded so far was cut into days of the previous zone.
     queryClient.invalidateQueries();
+    if (!isFirst) return;
     addNotification({
       text: t('common.timezoneAutoSet.title', { timezone: timezone.replaceAll('_', ' ') }),
       description: t('common.timezoneAutoSet.description'),
       persistent: true,
     });
   },
-  { immediate: true },
-);
+});
 
 // SSE for real-time updates
 const { disconnect: disconnectSSE } = useSSE();
@@ -96,7 +105,6 @@ watch(
   (value, prevValue) => {
     if (prevValue && !value) {
       // User logged out - cleanup SSE
-      isTimezoneSeeded = false;
       cleanupAiCategorizationEvents();
       disconnectSSE();
       router.push({ name: ROUTES_NAMES.signIn });

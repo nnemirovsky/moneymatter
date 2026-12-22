@@ -27,6 +27,11 @@ import { VENTURE_CASH_FLOW_MODE, VENTURE_EVENT_TYPE } from '@bt/shared/types/ven
 import { generateRandomRecordId } from '@common/lib/record-id-helpers';
 import { t } from '@i18n/index';
 import { beforeEach, describe, expect, it } from '@jest/globals';
+import ChatMessages from '@models/chat-messages.model';
+import ChatProposals from '@models/chat-proposals.model';
+import ChatThreads from '@models/chat-threads.model';
+import DuplicateSuggestions from '@models/duplicate-suggestions.model';
+import NotificationSources from '@models/notification-sources.model';
 import { PNG_1X1_BYTES, PNG_1X1_DATA_URL } from '@tests/fixtures/logo-images';
 import * as helpers from '@tests/helpers';
 import { VALID_ANTHROPIC_API_KEY } from '@tests/mocks/anthropic/mock-api';
@@ -127,6 +132,8 @@ async function seedRichData() {
 
   const payee = await helpers.createPayee({ payload: helpers.buildPayeePayload({ name: 'Corner Shop' }), raw: true });
   await helpers.createPayeeAlias({ payeeId: payee.id, rawName: 'CORNER SHOP #12', raw: true });
+
+  await helpers.createCardMapping({ payload: { cardLabel: 'TBC Visa', accountId: checking.id }, raw: true });
 
   // Template pinned to an account, carrying every optional relation and two tags.
   const templateTag = await helpers.createTag({ payload: helpers.buildTagPayload({ name: 'weekly' }), raw: true });
@@ -468,6 +475,16 @@ describe('Data backup restore (POST /user/backup/restore)', () => {
   describe('Round-trip', () => {
     it('restoring an export into the same user reproduces every table byte-for-byte, with no foreign-reference warnings', async () => {
       const { expense, secondExpense, refundTx } = await seedRichData();
+      const zonedAccount = await helpers.createAccount({ raw: true });
+      await helpers.createTransaction({
+        payload: helpers.buildTransactionPayload({
+          accountId: zonedAccount.id,
+          time: '2026-07-15T12:00:00.000Z',
+          timeZone: 'Asia/Tbilisi',
+          note: 'Zoned backup row',
+        }),
+        raw: true,
+      });
 
       const first = await exportArchive();
       const firstArchive = helpers.parseBackupArchive({ buffer: first.buffer });
@@ -488,6 +505,7 @@ describe('Data backup restore (POST /user/backup/restore)', () => {
         (await helpers.getTransactionById({ id: expense.id, raw: true }))!.linkedAssetId;
       const linkedAssetId = await linkedAssetIdOf();
       expect(linkedAssetId).toEqual(expect.any(String));
+      expect((firstArchive.readData({ name: 'card-account-mappings' }) as unknown[]).length).toBeGreaterThan(0);
       expect((firstArchive.readData({ name: 'tracker-lines' }) as unknown[]).length).toBeGreaterThan(0);
       expect((firstArchive.readData({ name: 'tracker-line-categories' }) as unknown[]).length).toBeGreaterThan(0);
 
@@ -543,6 +561,9 @@ describe('Data backup restore (POST /user/backup/restore)', () => {
       expect((settingsAfter.settings as { locale?: string }).locale).toBe('uk');
 
       expect(await linkedAssetIdOf()).toBe(linkedAssetId);
+
+      const zonedAfter = (await helpers.getTransactions({ raw: true })).find((tx) => tx.note === 'Zoned backup row');
+      expect(zonedAfter).toMatchObject({ timeZone: 'Asia/Tbilisi', utcOffsetMinutes: 240 });
 
       const restoredTag = (await helpers.getTags({ raw: true })).find((row) => row.name === 'reimbursable');
       const restoredCategory = (await helpers.getCategoriesList()).find((row) => row.name === 'Living');
@@ -721,6 +742,109 @@ describe('Data backup restore (POST /user/backup/restore)', () => {
       expect((await helpers.listChatThreads({ raw: true })).threads).toEqual([]);
       expect((await helpers.getChatThread({ threadId: thread.id })).statusCode).toBe(404);
       expect((await helpers.getChatThread({ threadId: unpinned.id })).statusCode).toBe(404);
+    }, 60_000);
+  });
+
+  describe('Chat history', () => {
+    it('leaves chat threads out of the archive and deletes them on restore', async () => {
+      const thread = await helpers.createChatThread({ title: 'Not backed up', raw: true });
+      await helpers.updateChatThread({ threadId: thread.id, payload: { pinned: true } });
+      const unpinned = await helpers.createChatThread({ title: 'Also gone', raw: true });
+      const exported = await exportArchive();
+      const archive = helpers.parseBackupArchive({ buffer: exported.buffer });
+      expect([...archive.files.keys()].filter((path) => path.toLowerCase().includes('chat'))).toEqual([]);
+
+      const restore = await helpers.restoreBackup({ fileContent: exported.base64 });
+      expect(restore.statusCode).toBe(200);
+      const status = await helpers.waitForRestore({ jobId: restore.jobId! });
+      expect(status.status).toBe('completed');
+
+      expect((await helpers.listChatThreads({ raw: true })).threads).toEqual([]);
+      expect((await helpers.getChatThread({ threadId: thread.id })).statusCode).toBe(404);
+      expect((await helpers.getChatThread({ threadId: unpinned.id })).statusCode).toBe(404);
+    }, 60_000);
+
+    it('restores sources and dismissed suggestions that point at an inbox card, with the card link cleared', async () => {
+      const userId = await getCurrentUserId();
+      const { accountA, tx } = await seedBasicData();
+      const [other] = await helpers.createTransaction({
+        payload: helpers.buildTransactionPayload({ accountId: accountA.id, amount: 4200 }),
+        raw: true,
+      });
+
+      // The cards live in the automation inbox thread, which a backup never carries.
+      const thread = await ChatThreads.create({
+        userId,
+        title: 'Automation inbox',
+        titleSource: 'model',
+        pinned: true,
+        kind: 'automationInbox',
+        inboxState: 'live',
+        lastMessageAt: new Date(),
+        expiresAt: null,
+      });
+      const cardFor = async (toolName: string) => {
+        const message = await ChatMessages.create({
+          threadId: thread.id,
+          userId,
+          role: 'assistant',
+          status: 'complete',
+          parts: [],
+        });
+
+        return ChatProposals.create({
+          id: randomUUID(),
+          threadId: thread.id,
+          messageId: message.id,
+          userId,
+          toolName,
+          proposedArgs: {},
+          args: {},
+          cardKind: 'update',
+          entity: 'transaction',
+          status: 'rejected',
+          expiresAt: new Date(Date.now() + 86_400_000),
+        });
+      };
+      const sourceCard = await cardFor('set_notification_source');
+      const suggestionCard = await cardFor('merge_duplicate_transactions');
+      const source = await NotificationSources.create({
+        userId,
+        sourceKey: 'name:cashly',
+        appName: 'Cashly',
+        mode: 'muted',
+        proposalId: sourceCard.id,
+      });
+      const [first, second] = [tx.id, other!.id].toSorted();
+      const suggestion = await DuplicateSuggestions.create({
+        userId,
+        accountId: accountA.id,
+        transactionId: first,
+        candidateId: second,
+        confidence: 0.9,
+        reason: 'Same shop',
+        trigger: 'ingest',
+        status: 'dismissed',
+        resolvedAt: new Date(),
+        proposalId: suggestionCard.id,
+      });
+
+      const exported = await exportArchive();
+      const restore = await helpers.restoreBackup({ fileContent: exported.base64 });
+      expect(restore.statusCode).toBe(200);
+      const status = await helpers.waitForRestore({ jobId: restore.jobId! });
+
+      expect(status.status).toBe('completed');
+      expect(await NotificationSources.findOne({ where: { appName: 'Cashly' } })).toMatchObject({
+        mode: 'muted',
+        proposalId: null,
+      });
+      expect(await DuplicateSuggestions.findOne({ where: { status: 'dismissed' } })).toMatchObject({
+        reason: 'Same shop',
+        proposalId: null,
+      });
+      expect(source.id).toBeDefined();
+      expect(suggestion.id).toBeDefined();
     }, 60_000);
   });
 

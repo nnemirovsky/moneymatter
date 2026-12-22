@@ -37,6 +37,7 @@
     "toolset:ventures",
     "toolset:loans-vehicles",
     "toolset:currencies",
-    "toolset:imports"
+    "toolset:imports",
+    "toolset:settings"
   ]
 }

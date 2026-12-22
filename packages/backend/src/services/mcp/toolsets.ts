@@ -4,6 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerDefinedTool, type ToolDef } from './define-tool';
 import { acceptRecurringPaymentCandidateTool } from './tools/accept-recurring-payment-candidate';
 import { acceptTrackerSuggestionsTool } from './tools/accept-tracker-suggestions';
+import { addAccountToGroupTool } from './tools/add-account-to-group';
 import { addLoanNoteTool } from './tools/add-loan-note';
 import { addSuggestedBudgetPlanLinesTool } from './tools/add-suggested-budget-plan-lines';
 import { addTransactionsToGroupTool } from './tools/add-transactions-to-group';
@@ -19,8 +20,11 @@ import { assignTagsToTransactionTool } from './tools/assign-tags-to-transaction'
 import { bulkDeletePayeesTool } from './tools/bulk-delete-payees';
 import { bulkDeleteTransactionsTool } from './tools/bulk-delete-transactions';
 import { bulkUpdateTransactionsTool } from './tools/bulk-update-transactions';
+import { changeBaseCurrencyTool } from './tools/change-base-currency';
+import { confirmIngestPaymentTool } from './tools/confirm-ingest-payment';
 import { confirmPlannedTransactionTool } from './tools/confirm-planned-transaction';
 import { createAccountTool } from './tools/create-account';
+import { createAccountGroupTool } from './tools/create-account-group';
 import { createAttachmentUploadUrlTool } from './tools/create-attachment-upload-url';
 import { createBudgetPlanTool } from './tools/create-budget-plan';
 import { createBudgetPlanGroupTool } from './tools/create-budget-plan-group';
@@ -49,6 +53,7 @@ import { createVentureDealTool } from './tools/create-venture-deal';
 import { createVentureEventTool } from './tools/create-venture-event';
 import { createVenturePlatformTool } from './tools/create-venture-platform';
 import { deleteAccountTool } from './tools/delete-account';
+import { deleteAccountGroupTool } from './tools/delete-account-group';
 import { deleteAttachmentTool } from './tools/delete-attachment';
 import { deleteBudgetPlanTool } from './tools/delete-budget-plan';
 import { deleteBudgetPlanGroupTool } from './tools/delete-budget-plan-group';
@@ -83,13 +88,17 @@ import { deleteVentureEventTool } from './tools/delete-venture-event';
 import { deleteVentureEventLinkTool } from './tools/delete-venture-event-link';
 import { deleteVenturePlatformTool } from './tools/delete-venture-platform';
 import { detectRecurringPaymentCandidatesTool } from './tools/detect-recurring-payment-candidates';
+import { dismissDuplicateSuggestionTool } from './tools/dismiss-duplicate-suggestion';
+import { dismissNotificationTool } from './tools/dismiss-notification';
 import { dismissRecurringPaymentCandidateTool } from './tools/dismiss-recurring-payment-candidate';
 import { dismissTransferSuggestionTool } from './tools/dismiss-transfer-suggestion';
 import { exchangePortfolioCurrencyTool } from './tools/exchange-portfolio-currency';
 import { getAccountTool } from './tools/get-account';
+import { getAccountGroupsTool } from './tools/get-account-groups';
 import { getAccountsTool } from './tools/get-accounts';
 import { getBalanceHistoryTool } from './tools/get-balance-history';
 import { getBankSyncStatusTool } from './tools/get-bank-sync-status';
+import { getBaseCurrencyChangeStatusTool } from './tools/get-base-currency-change-status';
 import { getBudgetPlanPeriodTool } from './tools/get-budget-plan-period';
 import { getBudgetPlanScheduledTool } from './tools/get-budget-plan-scheduled';
 import { getBudgetPlanSuggestionContextTool } from './tools/get-budget-plan-suggestion-context';
@@ -111,6 +120,7 @@ import { getLoanBalanceHistoryTool } from './tools/get-loan-balance-history';
 import { getLoansTool } from './tools/get-loans';
 import { getNetWorthDriversTool } from './tools/get-net-worth-drivers';
 import { getNetWorthHistoryTool } from './tools/get-net-worth-history';
+import { getNotificationsTool } from './tools/get-notifications';
 import { getPayeeTool } from './tools/get-payee';
 import { getPayeesTool } from './tools/get-payees';
 import { getPivotReportTool } from './tools/get-pivot-report';
@@ -148,12 +158,14 @@ import { getTransferRecommendationsTool } from './tools/get-transfer-recommendat
 import { getUpcomingRecurringPaymentsTool } from './tools/get-upcoming-recurring-payments';
 import { getUserCurrenciesTool } from './tools/get-user-currencies';
 import { getUserProfileTool } from './tools/get-user-profile';
+import { getUserSettingsTool } from './tools/get-user-settings';
 import { getVehiclesTool } from './tools/get-vehicles';
 import { getVentureContributionsTool } from './tools/get-venture-contributions';
 import { getVentureDealTool } from './tools/get-venture-deal';
 import { getVentureDealMetricsTool } from './tools/get-venture-deal-metrics';
 import { getVentureEventTool } from './tools/get-venture-event';
 import { getVenturePlatformTool } from './tools/get-venture-platform';
+import { getWaitingIngestRequestsTool } from './tools/get-waiting-ingest-requests';
 import { ignorePayeeNameTool } from './tools/ignore-payee-name';
 import { keepPendingAsBookedTool } from './tools/keep-pending-as-booked';
 import { linkLoanPaymentsTool } from './tools/link-loan-payments';
@@ -166,6 +178,7 @@ import { listBankConnectionsTool } from './tools/list-bank-connections';
 import { listBudgetPlanPeriodsTool } from './tools/list-budget-plan-periods';
 import { listBudgetPlansTool } from './tools/list-budget-plans';
 import { listCustomCurrenciesTool } from './tools/list-custom-currencies';
+import { listDuplicateSuggestionsTool } from './tools/list-duplicate-suggestions';
 import { listImportBatchesTool } from './tools/list-import-batches';
 import { listPortfolioTransfersTool } from './tools/list-portfolio-transfers';
 import { listRecurringPaymentCandidatesTool } from './tools/list-recurring-payment-candidates';
@@ -181,12 +194,16 @@ import { listTransferSuggestionsTool } from './tools/list-transfer-suggestions';
 import { listVentureDealsTool } from './tools/list-venture-deals';
 import { listVentureEventsTool } from './tools/list-venture-events';
 import { listVenturePlatformsTool } from './tools/list-venture-platforms';
+import { logIngestRequestTool } from './tools/log-ingest-request';
+import { markNotificationsReadTool } from './tools/mark-notifications-read';
 import { mergeDuplicateTransactionsTool } from './tools/merge-duplicate-transactions';
 import { mergePayeesTool } from './tools/merge-payees';
+import { moveAccountGroupTool } from './tools/move-account-group';
 import { payRecurringPaymentPeriodTool } from './tools/pay-recurring-payment-period';
 import { previewRecurringPaymentTool } from './tools/preview-recurring-payment';
 import { previewTransactionAutomationTool } from './tools/preview-transaction-automation';
 import { rejectTrackerSuggestionsTool } from './tools/reject-tracker-suggestions';
+import { removeAccountsFromGroupTool } from './tools/remove-accounts-from-group';
 import { removeDuplicateTransactionsTool } from './tools/remove-duplicate-transactions';
 import { removeTagsFromTransactionTool } from './tools/remove-tags-from-transaction';
 import { removeTransactionsFromGroupTool } from './tools/remove-transactions-from-group';
@@ -202,9 +219,12 @@ import { searchSecuritiesTool } from './tools/search-securities';
 import { searchTransactionsTool } from './tools/search-transactions';
 import { setBudgetPlanAccountsTool } from './tools/set-budget-plan-accounts';
 import { setBudgetPlanAssignmentTool } from './tools/set-budget-plan-assignment';
+import { setBudgetPlanLayoutTool } from './tools/set-budget-plan-layout';
 import { setBudgetPlanLineGoalTool } from './tools/set-budget-plan-line-goal';
 import { setCurrencyRateSourceTool } from './tools/set-currency-rate-source';
 import { setExchangeRatesTool } from './tools/set-exchange-rates';
+import { setNotificationSourceTool } from './tools/set-notification-source';
+import { setPayeesCategorizationModeTool } from './tools/set-payees-categorization-mode';
 import { setPortfolioTransferAdjustmentTool } from './tools/set-portfolio-transfer-adjustment';
 import { skipRecurringPaymentPeriodTool } from './tools/skip-recurring-payment-period';
 import { snoozeBudgetPlanLineGoalTool } from './tools/snooze-budget-plan-line-goal';
@@ -223,10 +243,12 @@ import { unlinkTransactionFromPortfolioTool } from './tools/unlink-transaction-f
 import { unlinkTransactionsFromRecurringPaymentTool } from './tools/unlink-transactions-from-recurring-payment';
 import { unlinkTransferTool } from './tools/unlink-transfer';
 import { updateAccountTool } from './tools/update-account';
+import { updateAccountGroupTool } from './tools/update-account-group';
 import { updateBudgetPlanTool } from './tools/update-budget-plan';
 import { updateBudgetPlanGroupTool } from './tools/update-budget-plan-group';
 import { updateBudgetPlanLineTool } from './tools/update-budget-plan-line';
 import { updateCategoryTool } from './tools/update-category';
+import { updateChatSettingsTool } from './tools/update-chat-settings';
 import { updateCustomCurrencyTool } from './tools/update-custom-currency';
 import { updateGoalTool } from './tools/update-goal';
 import { updateInvestmentTransactionTool } from './tools/update-investment-transaction';
@@ -234,6 +256,7 @@ import { updateLoanTool } from './tools/update-loan';
 import { updatePayeeTool } from './tools/update-payee';
 import { updatePortfolioTool } from './tools/update-portfolio';
 import { updateRecurringPaymentTool } from './tools/update-recurring-payment';
+import { updateRecurringPaymentPeriodTool } from './tools/update-recurring-payment-period';
 import { updateTagTool } from './tools/update-tag';
 import { updateTagReminderTool } from './tools/update-tag-reminder';
 import { updateTrackerTool } from './tools/update-tracker';
@@ -243,6 +266,7 @@ import { updateTransactionAutomationTool } from './tools/update-transaction-auto
 import { updateTransactionGroupTool } from './tools/update-transaction-group';
 import { updateTransactionTemplateTool } from './tools/update-transaction-template';
 import { updateUserCurrencyTool } from './tools/update-user-currency';
+import { updateUserSettingsTool } from './tools/update-user-settings';
 import { updateVehicleTool } from './tools/update-vehicle';
 import { updateVentureDealTool } from './tools/update-venture-deal';
 import { updateVentureEventTool } from './tools/update-venture-event';
@@ -258,6 +282,7 @@ import { updateVenturePlatformTool } from './tools/update-venture-platform';
 export const ALL_TOOLS: readonly ToolDef[] = [
   acceptRecurringPaymentCandidateTool,
   acceptTrackerSuggestionsTool,
+  addAccountToGroupTool,
   addLoanNoteTool,
   addSuggestedBudgetPlanLinesTool,
   addTransactionsToGroupTool,
@@ -273,7 +298,10 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   bulkDeletePayeesTool,
   bulkDeleteTransactionsTool,
   bulkUpdateTransactionsTool,
+  changeBaseCurrencyTool,
+  confirmIngestPaymentTool,
   confirmPlannedTransactionTool,
+  createAccountGroupTool,
   createAccountTool,
   createAttachmentUploadUrlTool,
   createBudgetPlanGroupTool,
@@ -302,6 +330,7 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   createVentureDealTool,
   createVentureEventTool,
   createVenturePlatformTool,
+  deleteAccountGroupTool,
   deleteAccountTool,
   deleteAttachmentTool,
   deleteBudgetPlanGroupTool,
@@ -337,13 +366,17 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   deleteVentureEventTool,
   deleteVenturePlatformTool,
   detectRecurringPaymentCandidatesTool,
+  dismissDuplicateSuggestionTool,
+  dismissNotificationTool,
   dismissRecurringPaymentCandidateTool,
   dismissTransferSuggestionTool,
   exchangePortfolioCurrencyTool,
+  getAccountGroupsTool,
   getAccountTool,
   getAccountsTool,
   getBalanceHistoryTool,
   getBankSyncStatusTool,
+  getBaseCurrencyChangeStatusTool,
   getBudgetPlanPeriodTool,
   getBudgetPlanScheduledTool,
   getBudgetPlanSuggestionContextTool,
@@ -365,6 +398,7 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   getLoansTool,
   getNetWorthDriversTool,
   getNetWorthHistoryTool,
+  getNotificationsTool,
   getPayeeTool,
   getPayeesTool,
   getPivotReportTool,
@@ -402,12 +436,14 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   getUpcomingRecurringPaymentsTool,
   getUserCurrenciesTool,
   getUserProfileTool,
+  getUserSettingsTool,
   getVehiclesTool,
   getVentureContributionsTool,
   getVentureDealMetricsTool,
   getVentureDealTool,
   getVentureEventTool,
   getVenturePlatformTool,
+  getWaitingIngestRequestsTool,
   ignorePayeeNameTool,
   keepPendingAsBookedTool,
   linkLoanPaymentsTool,
@@ -420,6 +456,7 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   listBudgetPlanPeriodsTool,
   listBudgetPlansTool,
   listCustomCurrenciesTool,
+  listDuplicateSuggestionsTool,
   listImportBatchesTool,
   listPortfolioTransfersTool,
   listRecurringPaymentCandidatesTool,
@@ -435,12 +472,16 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   listVentureDealsTool,
   listVentureEventsTool,
   listVenturePlatformsTool,
+  logIngestRequestTool,
+  markNotificationsReadTool,
   mergeDuplicateTransactionsTool,
   mergePayeesTool,
+  moveAccountGroupTool,
   payRecurringPaymentPeriodTool,
   previewRecurringPaymentTool,
   previewTransactionAutomationTool,
   rejectTrackerSuggestionsTool,
+  removeAccountsFromGroupTool,
   removeDuplicateTransactionsTool,
   removeTagsFromTransactionTool,
   removeTransactionsFromGroupTool,
@@ -456,9 +497,12 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   searchTransactionsTool,
   setBudgetPlanAccountsTool,
   setBudgetPlanAssignmentTool,
+  setBudgetPlanLayoutTool,
   setBudgetPlanLineGoalTool,
   setCurrencyRateSourceTool,
   setExchangeRatesTool,
+  setNotificationSourceTool,
+  setPayeesCategorizationModeTool,
   setPortfolioTransferAdjustmentTool,
   skipRecurringPaymentPeriodTool,
   snoozeBudgetPlanLineGoalTool,
@@ -476,11 +520,13 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   unlinkTransactionFromPortfolioTool,
   unlinkTransactionsFromRecurringPaymentTool,
   unlinkTransferTool,
+  updateAccountGroupTool,
   updateAccountTool,
   updateBudgetPlanGroupTool,
   updateBudgetPlanLineTool,
   updateBudgetPlanTool,
   updateCategoryTool,
+  updateChatSettingsTool,
   updateCustomCurrencyTool,
   updateGoalTool,
   updateInvestmentTransactionTool,
@@ -488,6 +534,7 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   updatePayeeTool,
   updatePortfolioTool,
   updateRecurringPaymentTool,
+  updateRecurringPaymentPeriodTool,
   updateTagReminderTool,
   updateTagTool,
   updateTrackerLineTool,
@@ -497,6 +544,7 @@ export const ALL_TOOLS: readonly ToolDef[] = [
   updateTransactionTemplateTool,
   updateTransactionTool,
   updateUserCurrencyTool,
+  updateUserSettingsTool,
   updateVehicleTool,
   updateVentureDealTool,
   updateVentureEventTool,
@@ -508,14 +556,15 @@ export const TOOLSET_DESCRIPTIONS: Record<McpToolset, string> = {
   subscriptions: 'Recurring payments, their periods and candidates, and planned transactions.',
   'budget-plans': 'Budget plans with their groups, lines and line goals, and savings goals.',
   trackers: 'Spending trackers, their lines and suggestions.',
-  automations: 'Transaction rules, payee aliases, ignored payee names and tag reminders.',
-  review: 'Refund and transfer matches, duplicate cleanup and stuck pending transactions.',
-  'groups-templates': 'Transaction groups and transaction templates.',
+  automations: 'Transaction rules, payee aliases, ignored payee names, tag reminders and the iOS Automation inbox.',
+  review: 'Refund and transfer matches, duplicate suggestions and cleanup, and stuck pending transactions.',
+  'groups-templates': 'Account groups, transaction groups and transaction templates.',
   investments: 'Portfolios, holdings, securities, investment transactions and portfolio transfers.',
   ventures: 'Venture platforms, deals and events.',
   'loans-vehicles': 'Loans with their payments and notes, and vehicles.',
   currencies: 'Your currencies and exchange rates.',
   imports: 'Import batches (list, undo) and bank connections (status, unlink an account); sharing is read only.',
+  settings: 'Notifications, app settings and AI chat settings.',
 };
 
 export const TOOLS_BY_TOOLSET = Object.fromEntries(

@@ -19,7 +19,7 @@ export const FINANCIAL_DATA_GUIDE_CONTENT = `You are connected to MoneyMatter, a
 **Data Relationships:**
 - Transactions belong to one Account and one Category
 - Transactions can have multiple Tags
-- Trackers watch spending across one or more Categories or hand-picked Transactions. A budget plan (list_budget_plans in the budget-plans toolset, the "Budget" in the app) is a different thing: lines that money is assigned to period by period, read and changed with the budget-plans toolset
+- Trackers watch spending across one or more Categories or hand-picked Transactions. A budget plan (list_budget_plans in the budget-plans toolset, the "Budget" in the app) is a different thing: lines that money is assigned to period by period, read and changed with the budget-plans toolset, in the plan's own currency
 - Categories can have parent-child hierarchy
 - Savings goals are funded by a percentage share of one or more accounts' balances; an account's shares across non-archived goals never exceed 100%. They are separate from the Budget plan's envelope line goals
 - Planned transactions are upcoming and unconfirmed. search_transactions hides them until endDate is set past their date; list them with isPlanned, and settle one with confirm_planned_transaction (subscriptions toolset) once the money has moved
@@ -27,7 +27,8 @@ export const FINANCIAL_DATA_GUIDE_CONTENT = `You are connected to MoneyMatter, a
 **Best Practices:**
 - Always check the user's base currency first via get_user_profile
 - Use search_transactions with date filters rather than requesting all data
+- Times: send a transaction's time as the user's local wall time without an offset (2026-10-21T16:00), plus timeZone (an IANA name) only when it happened in another zone, and never convert it to UTC yourself. Date ranges take dates (a date covers that whole day in the user's time zone)
 - For spending analysis, prefer get_spending_by_categories or get_cash_flow over manually summing transactions
 - Tracker limits and spending are always in the user's base currency
 - Goal amounts (target, plannedMonthly, progress) are in the goal's own currencyCode, not the base currency
-- While a base currency change is running, writes fail until it finishes; reads still work, so wait and retry`;
+- While a base currency change is running (get_base_currency_change_status in the currencies toolset), writes fail until it finishes; reads still work, so wait and retry`;

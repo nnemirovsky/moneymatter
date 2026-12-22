@@ -165,3 +165,24 @@ export async function createInvestmentTransaction<R extends boolean | undefined 
 - Always use transactions for multi-step operations (`withTransaction`)
 - Define proper indexes
 - Changing transactions, account balances or balance history: read [ledger-writers.md](./ledger-writers.md) first
+
+## Payment ingest and the Automation inbox
+
+The ingest pipeline (`services/ingest/`, user guide `packages/docs/.../integrations/ios-automation.mdx`, API `packages/backend/docs/card-payment-ingest.md`) has rules that are easy to break:
+
+- **Every pipeline logs through `logIngestedPayment`.** A tap, a Wallet notification and a bank notification share it, so slots, the unconfirmed flag and `INGEST_PAYMENT_LOGGED` stay in one place. `IngestRequests.pipeline` (server-set) is the discriminator; `source` is the client's label and is never branched on.
+- **Dedup is two tiers.** Deterministic rules (exact twin, settlement) run under the `ingest-dedup:<userId>` advisory lock and attach automatically. Anything AI-judged only writes a `DuplicateSuggestions` row. No AI path merges, attaches or moves a payment by itself.
+- **Notification text is encrypted at rest.** It lives only in `IngestRequests.textEnc` (`encryptToken`), never in plain JSON, and is wiped or expired on the schedule in the API doc.
+- **Inbox items are system proposals.** The Automation inbox is a `ChatThreads.kind = automationInbox` thread that never runs AI (`startChatRun` refuses it). Post items with `createSystemProposal` (run-free `storeProposal`), never `createProposal`, and close them through `inbox-resolution` (`resolvedElsewhere`) when the record settles elsewhere. A new record kind needs a `proposalId` column, an `onInboxCardRejected` branch and a `nullOnRestore` backup entry.
+- **BullMQ job ids join their parts with `-`**, never `:` (`${requestId}-${attempt}`).
+- **Each new job-backed or mutating route is classified** in `base-currency-guard-coverage.e2e.ts`; a job checks `isBaseCurrencyChangeLocked` itself and re-delays without using an attempt.
+
+## Times and zones
+
+- `Transactions.time` is an instant. `timeZone` and `utcOffsetMinutes` (both nullable, `null` means unknown) say where it happened.
+- A row's zone is decided by `resolveRecordedZone` (`@bt/shared/time-zone`) for sources that state an offset or bring a request zone, and stored through `deriveStoredZone` / `deriveZoneUpdate` (`services/transactions/recorded-zone.ts`), which `createTransaction`, `updateTransaction`, the planned merge and the portfolio transfers share. The bulk zone edit derives offsets in SQL. A stated offset beyond ±14:00 counts as not stated.
+- The candidate zone for recording is a zone somebody chose: `getStoredTimezone` (a user with no setting records `null`), or the request's own zone where a request carries one (imports use `timezone`, ingest passes `timeZone` as the explicit zone). `getUserTimezone` (`UTC` fallback) is for reading wall clocks and cutting days, never for recording.
+- Day bounds, report buckets and budget periods use the user's zone (`zonedDayStart` / `zonedDayEnd`, `tzOptions`, `AT TIME ZONE :zone`). A row's own zone never decides which day it belongs to. `Balances` and net-worth history stay on UTC days.
+- MCP and chat tools take a ledger time through `resolveTimeInput` and filter or tracker date ranges through `resolveRangeBound` (`normalizeRangeBounds`); they never require UTC from the model. Market data (security prices, investment trades) keeps UTC input. `get_spending_by_categories`, `get_expenses_for_period` and `get_balance_history` take `yyyy-MM-dd` days (cut in the user's zone by the report); any other string they receive is an ISO time read in UTC (an end bound runs to the end of its UTC day).
+- A REST request that creates a row (create transaction, balance adjustment, subscription payment, portfolio transfers) and names no `timeZone` records the user's stored zone (`zoneForCreateRequest`); an explicit `null` records none.
+- Update tools never re-zone a row: without `timeZone` the stored zone stays and the offset is recomputed at the new time; `timeZone: null` clears both columns. The one exception is confirming a planned row that has no zone, which records the user's stored zone.

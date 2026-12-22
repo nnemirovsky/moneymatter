@@ -83,6 +83,7 @@
 
     <SettingsSection :title="$t('settings.language.region.title')">
       <TimezoneRow />
+      <ClockFormatRow />
     </SettingsSection>
   </SettingsPage>
 </template>
@@ -99,6 +100,7 @@ import { COMMUNITY_LOCALES, LOCALE_NAMES, SUPPORTED_LOCALES, type SupportedLocal
 import { ExternalLinkIcon, LanguagesIcon } from '@lucide/vue';
 import { ref } from 'vue';
 
+import ClockFormatRow from './clock-format-row.vue';
 import TimezoneRow from './timezone-row.vue';
 
 const { data: userSettings, mutateAsync, isUpdating } = useUserSettings();

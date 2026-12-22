@@ -1,6 +1,7 @@
 import {
   ACCOUNT_STATUSES,
   ACCOUNT_TYPES,
+  type AccountGroupApiResponse,
   type GoalInsights,
   type GoalModel,
   type RecordId,
@@ -14,6 +15,8 @@ import type { TransactionApiResponse } from '@root/serializers/transactions.seri
 import {
   type SubscriptionDetailForMcp,
   slimAccountDetailForMcp,
+  slimAccountGroupForMcp,
+  slimAccountGroupsForMcp,
   slimAccountsForMcp,
   slimGoalsForMcp,
   slimSubscriptionDetailForMcp,
@@ -68,6 +71,8 @@ const fullTransaction: TransactionApiResponse = {
   externalReference: null,
   location: null,
   time: new Date('2026-01-01T10:00:00.000Z'),
+  timeZone: 'Asia/Tbilisi',
+  utcOffsetMinutes: 240,
   userId: 42,
   transactionType: TRANSACTION_TYPES.expense,
   paymentType: 'creditCard',
@@ -170,6 +175,114 @@ describe('MCP serializers', () => {
     });
   });
 
+  describe('slimAccountGroupsForMcp', () => {
+    const makeGroup = (patch: Partial<AccountGroupApiResponse>): AccountGroupApiResponse => ({
+      id: 'g-root',
+      name: 'Savings',
+      userId: 42,
+      parentGroupId: null,
+      bankDataProviderConnectionId: null,
+      logoDomain: null,
+      logoInitials: 'SV',
+      logoColor: '#ff0000',
+      logoIcon: null,
+      logoImageId: null,
+      accounts: [fullAccount],
+      childGroups: [],
+      ...patch,
+    });
+
+    it('keeps the group fields, shrinks the accounts to a short summary and the child stubs, and drops the owner id', () => {
+      const root = makeGroup({
+        childGroups: [makeGroup({ id: 'g-child', name: 'Emergency', parentGroupId: 'g-root', accounts: [] })],
+      });
+
+      const [slim] = slimAccountGroupsForMcp([root]) as unknown as Record<string, unknown>[];
+
+      expect(slim).toMatchObject({
+        id: 'g-root',
+        name: 'Savings',
+        parentGroupId: null,
+        path: 'Savings',
+        logoInitials: 'SV',
+        logoColor: '#ff0000',
+        childGroups: [{ id: 'g-child', name: 'Emergency' }],
+      });
+      expect(slim).not.toHaveProperty('userId');
+      expect((slim!.accounts as Record<string, unknown>[])[0]).toEqual({
+        id: fullAccount.id,
+        name: fullAccount.name,
+        type: fullAccount.type,
+        accountCategory: fullAccount.accountCategory,
+        currencyCode: fullAccount.currencyCode,
+        currentBalance: fullAccount.currentBalance,
+        status: fullAccount.status,
+      });
+    });
+
+    it('keeps the list-sized account fields with includeAccountDetails', () => {
+      const [slim] = slimAccountGroupsForMcp([makeGroup({})], { includeAccountDetails: true });
+
+      expect(slim!.accounts[0]).toEqual(slimAccountsForMcp([fullAccount])[0]);
+    });
+
+    it('builds the path through every ancestor present in the list', () => {
+      const groups = [
+        makeGroup({ id: 'c', name: 'C', parentGroupId: 'b' }),
+        makeGroup({ id: 'a', name: 'A' }),
+        makeGroup({ id: 'b', name: 'B', parentGroupId: 'a' }),
+      ];
+
+      expect(slimAccountGroupsForMcp(groups).map((g) => g.path)).toEqual(['A > B > C', 'A', 'A > B']);
+    });
+
+    it('marks a path whose parent is not in the list (an account filter hides it)', () => {
+      const [slim] = slimAccountGroupsForMcp([makeGroup({ id: 'c', name: 'C', parentGroupId: 'missing' })]);
+
+      expect(slim!.path).toBe('… > C');
+      expect(slim!.parentGroupId).toBe('missing');
+    });
+
+    it('survives a parent cycle', () => {
+      const groups = [
+        makeGroup({ id: 'a', name: 'A', parentGroupId: 'b' }),
+        makeGroup({ id: 'b', name: 'B', parentGroupId: 'a' }),
+      ];
+
+      expect(slimAccountGroupsForMcp(groups).map((g) => g.path)).toEqual(['… > B > A', '… > A > B']);
+    });
+  });
+
+  describe('slimAccountGroupForMcp', () => {
+    it('keeps the group fields without accounts, children or a path', () => {
+      const slim = slimAccountGroupForMcp({
+        id: 'g-1',
+        name: 'Savings',
+        userId: 42,
+        parentGroupId: 'g-0',
+        bankDataProviderConnectionId: null,
+        logoDomain: 'example.com',
+        logoInitials: null,
+        logoColor: null,
+        logoIcon: null,
+        logoImageId: null,
+        accounts: [],
+        childGroups: [],
+      });
+
+      expect(slim).toEqual({
+        id: 'g-1',
+        name: 'Savings',
+        parentGroupId: 'g-0',
+        bankDataProviderConnectionId: null,
+        logoDomain: 'example.com',
+        logoInitials: null,
+        logoColor: null,
+        logoIcon: null,
+      });
+    });
+  });
+
   describe('slimTransactionsForMcp', () => {
     const noPayees = new Map<string, string>();
 
@@ -195,10 +308,12 @@ describe('MCP serializers', () => {
           'splits',
           'tags',
           'time',
+          'timeZone',
           'transactionGroups',
           'transactionType',
           'transferId',
           'transferNature',
+          'utcOffsetMinutes',
         ].toSorted(),
       );
     });
@@ -308,6 +423,36 @@ describe('MCP serializers', () => {
       })[0]!;
       expect(slim.paymentParts).toEqual(paymentParts);
       expect(slim.paymentTotal).toBe(20.5);
+    });
+
+    it('carries the payee id and name when the payee is known', () => {
+      const slim = slimTransactionsForMcp({
+        transactions: [{ ...fullTransaction, payeeId: 'payee-1' }],
+        payeeNames: new Map([['payee-1', 'Starbucks']]),
+      })[0]!;
+
+      expect(slim.payeeId).toBe('payee-1');
+      expect(slim.payee).toEqual({ id: 'payee-1', name: 'Starbucks' });
+    });
+
+    it('has a null payee when the transaction has none', () => {
+      const slim = slimTransactionsForMcp({
+        transactions: [{ ...fullTransaction, payeeId: null }],
+        payeeNames: new Map([['payee-1', 'Starbucks']]),
+      })[0]!;
+
+      expect(slim.payeeId).toBeNull();
+      expect(slim.payee).toBeNull();
+    });
+
+    it('has a null payee, with the id kept, when the payee is not among the caller own', () => {
+      const slim = slimTransactionsForMcp({
+        transactions: [{ ...fullTransaction, payeeId: 'payee-other' }],
+        payeeNames: noPayees,
+      })[0]!;
+
+      expect(slim.payeeId).toBe('payee-other');
+      expect(slim.payee).toBeNull();
     });
 
     it('carries the payee id and name when the payee is known', () => {

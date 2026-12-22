@@ -1,6 +1,8 @@
 import type { ReconciliationActionResponse, RecordId } from '@bt/shared/types';
+import { settleTransactionCards } from '@services/chat/inbox/inbox-resolution';
 import { withTransaction } from '@services/common/with-transaction';
 
+import { markSuggestionsStale } from './duplicate-suggestions';
 import { detachLinks, loadReconcilableRows, scheduleRevalueOfAccounts, softDeleteTransactions } from './helpers';
 
 export const removeTransactions = withTransaction(
@@ -15,8 +17,10 @@ export const removeTransactions = withTransaction(
     const removedIds = rows.map((row) => row.id);
 
     await detachLinks({ transactionIds: removedIds });
-    await softDeleteTransactions({ userId, transactionIds: removedIds, mergedIntoId: null });
+    await softDeleteTransactions({ userId, rows, mergedIntoId: null });
     await scheduleRevalueOfAccounts({ rows });
+    await markSuggestionsStale({ transactionIds: removedIds });
+    await settleTransactionCards({ transactionIds: removedIds, markConfirmed: true });
 
     return { removedIds };
   },

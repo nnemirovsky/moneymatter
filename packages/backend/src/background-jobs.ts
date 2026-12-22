@@ -2,6 +2,7 @@ import { logger } from '@js/utils/logger';
 import { shutdownPostHog } from '@js/utils/posthog';
 import { abortAllCliRuns } from '@services/ai/cli/cli-run-limiter';
 import { resetCliAuthSessions } from '@services/ai/cli/login/cli-auth-sessions';
+import { assistantPushWorker } from '@services/assistant-push/assistant-push-queue';
 import { accountSyncWorker } from '@services/bank-data-providers/sync/account-sync-queue';
 
 import { aiUsageMonthEndCron } from './crons/ai-usage-month-end';
@@ -21,6 +22,7 @@ import { loadCurrencyRatesJob } from './crons/exchange-rates';
 import { giftDeliveryCron } from './crons/gift-delivery';
 import { goalsReachedCheckCron } from './crons/goals-reached-check';
 import { httpRatesSyncCron } from './crons/http-rates-sync';
+import { ingestRequestsCleanupCron } from './crons/ingest-requests-cleanup';
 import { priceHistoryBackfillCron } from './crons/price-history-backfill';
 import { purgeDeletedPortfoliosCron } from './crons/purge-deleted-portfolios';
 import { securitiesDailySyncCron } from './crons/securities-daily-sync';
@@ -35,9 +37,13 @@ import { trackerRulesSyncCron } from './crons/tracker-rules-sync';
 import { trackerSmartScanCron } from './crons/tracker-smart-scan';
 import { transactionsTrashPurgeCron } from './crons/transactions-trash-purge';
 import { watchlistAlertEmailsCron } from './crons/watchlist-alert-emails';
+import { closeBridgeListener } from './services/chat/bridge/bridge-listener';
 import { shutdownChatRuns } from './services/chat/runs/run-manager';
 import { chatTailHub } from './services/chat/runs/tail-hub';
 import { initializeHistoricalRates } from './services/exchange-rates/initialize-historical-rates.service';
+import { duplicateScanWorker } from './services/ingest/dedup/duplicate-scan-queue';
+import { notificationIngestWorker } from './services/ingest/event/notification-queue';
+import { ingestFollowUpWorker } from './services/ingest/follow-up-queue';
 
 const allEnvCrons = [demoCleanupCron, demoTemplateRefreshCron];
 
@@ -58,6 +64,7 @@ const prodOnlyCrons = [
   purgeDeletedPortfoliosCron,
   budgetPlansPurgeCron,
   transactionsTrashPurgeCron,
+  ingestRequestsCleanupCron,
   balanceRevalueSweepCron,
   attachmentsOrphanSweepCron,
   automaticBackupsCron,
@@ -113,8 +120,13 @@ export async function shutdownBackgroundJobs() {
   // Interrupts the chat runs of this process (their messages end as interrupted), then closes the
   // Redis connection their streams are tailed on.
   await shutdownChatRuns();
+  await closeBridgeListener();
   await chatTailHub.close();
   await accountSyncWorker.close();
+  await notificationIngestWorker.close();
+  await duplicateScanWorker.close();
+  await ingestFollowUpWorker.close();
+  await assistantPushWorker.close();
   // Flush remaining PostHog events before exit
   await shutdownPostHog();
 }

@@ -2,7 +2,7 @@
   <SelectField
     :model-value="selectedOption"
     :values="options"
-    :search-keys="['value']"
+    :search-keys="['value', 'searchText']"
     with-search
     :label="label"
     :placeholder="placeholder"
@@ -18,8 +18,17 @@ import type { SupportedLocale } from '@bt/shared/i18n/locales';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+interface SpecialOption {
+  /** Emitted instead of a zone; must not look like an IANA name. */
+  value: string;
+  label: string;
+}
+
 const props = defineProps<{
+  /** Selected zone, or the `value` of a special option. */
   modelValue: string | null;
+  /** Entries pinned above the zones, such as "Automatic" or "Clear". */
+  specialOptions?: SpecialOption[];
   label?: string;
   placeholder?: string;
   disabled?: boolean;
@@ -99,14 +108,28 @@ const zoneLabel = (zone: string) => {
   return `${cityName(zone)} (${offset})`;
 };
 
+const isSpecial = (value: string) => !!props.specialOptions?.some((option) => option.value === value);
+
 const options = computed(() => {
   const current = props.modelValue;
   const zones =
-    current && !ZONES.includes(current) && !ZONES.some((zone) => isSameTimezone({ a: zone, b: current }))
+    current &&
+    !isSpecial(current) &&
+    !ZONES.includes(current) &&
+    !ZONES.some((zone) => isSameTimezone({ a: zone, b: current }))
       ? [...ZONES, current]
       : ZONES;
-  const [utc, ...rest] = zones.map((zone) => ({ value: zone, label: zoneLabel(zone) }));
-  return [utc!, ...rest.sort((a, b) => a.label.localeCompare(b.label, locale.value))];
+  const [utc, ...rest] = zones.map((zone) => ({
+    value: zone,
+    label: zoneLabel(zone),
+    // Lets "new york" match `America/New_York` in every UI language.
+    searchText: zone.replaceAll('_', ' '),
+  }));
+  return [
+    ...(props.specialOptions ?? []).map((option) => ({ ...option, searchText: option.label })),
+    utc!,
+    ...rest.sort((a, b) => a.label.localeCompare(b.label, locale.value)),
+  ];
 });
 
 const selectedOption = computed(() => {

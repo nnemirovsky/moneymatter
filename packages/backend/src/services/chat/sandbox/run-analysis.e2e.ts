@@ -1,7 +1,11 @@
-import type { ChatMessage, ChatMessagePart } from '@bt/shared/types';
-import { describe, expect, it } from '@jest/globals';
+import { AI_PROVIDER, type AICliProvider, type ChatMessage, type ChatMessagePart } from '@bt/shared/types';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { resetCliAuthSessions } from '@services/ai/cli/login/cli-auth-sessions';
+import { RateLimitService } from '@services/common/rate-limit.service';
 import * as helpers from '@tests/helpers';
+import { type FakeChatStep, useFakeAiClis, useFakeCliResponses } from '@tests/helpers/ai-cli';
 import { useSelfHostWithoutServerAiKeys } from '@tests/helpers/ai-test-env';
+import { getTestUserId } from '@tests/helpers/user-settings';
 import {
   type ChatCompletionRequestBody,
   type ChatScriptTurn,
@@ -9,8 +13,19 @@ import {
   failOnUnscriptedChatRequests,
 } from '@tests/mocks/openai-compatible/chat-script';
 
+import { closeBridgeListener } from '../bridge/bridge-listener';
+
+// The bridge is a real MCP endpoint in this file: the fake CLIs dial it over HTTP.
 useSelfHostWithoutServerAiKeys();
 failOnUnscriptedChatRequests();
+
+const CLAUDE = AI_PROVIDER.claudeCode;
+const CODEX = AI_PROVIDER.codex;
+
+const CLIS: Array<{ provider: AICliProvider; model: string }> = [
+  { provider: CLAUDE, model: 'sonnet' },
+  { provider: CODEX, model: 'gpt-6-astra' },
+];
 
 const TEST_TIMEOUT_MS = 90_000;
 
@@ -205,4 +220,94 @@ describe('run_analysis on the AI SDK path', () => {
     },
     TEST_TIMEOUT_MS,
   );
+});
+
+describe('run_analysis on the CLI bridge', () => {
+  const fakes = useFakeAiClis();
+
+  beforeEach(async () => {
+    // Sign-ins and probes share one per-minute budget.
+    await RateLimitService.resetRateLimit(`ai-connection-probe:user:${await getTestUserId()}`);
+  });
+
+  afterEach(() => {
+    resetCliAuthSessions();
+  });
+
+  afterAll(async () => {
+    await closeBridgeListener();
+  });
+
+  describe.each(CLIS)('on a $provider connection', ({ provider, model }) => {
+    async function arrange({ script }: { script: FakeChatStep[] }) {
+      const { id } = await helpers.startCliAuthSession({ provider, raw: true });
+      if (provider === CLAUDE) await helpers.submitCliAuthCode({ id, code: 'good-code' });
+      await helpers.waitForCliAuthSession({ id, status: 'succeeded' });
+      const response = await helpers.createAiConnection({
+        provider,
+        name: provider === CODEX ? 'ChatGPT subscription' : 'Claude subscription',
+        model,
+        cliAuthSessionId: id,
+      });
+      expect(response.statusCode).toBe(201);
+
+      useFakeCliResponses({ responses: [{ scenario: 'chat-mcp', script }] });
+
+      return (await helpers.createChatThread({ raw: true })).id;
+    }
+
+    it(
+      'answers from an analysis over search_transactions pages and draws its chart',
+      async () => {
+        await seedTransactions();
+        const threadId = await arrange({
+          script: [
+            { call: 'run_analysis', args: { code: MONTHLY_CODE, inputs: [TX_INPUT] } },
+            { call: 'render_chart', args: { source: { analysisId: '@ref:0.analysisId', key: 'monthly' } } },
+            { text: 'September was the biggest month.' },
+          ],
+        });
+
+        const { events, message } = await send({ threadId, text: 'How did my spending change by month?' });
+
+        expect(events.at(-1)).toMatchObject({ type: 'run.finished', status: 'complete' });
+        const [analysis] = partsOfType({ parts: message.parts, type: 'analysis' });
+        expect(analysis).toMatchObject({
+          status: 'ok',
+          inputs: [{ name: 'tx', source: { tool: 'search_transactions', allPages: true } }],
+          output: { values: { total: 65.5 }, charts: { monthly: MONTHLY_CHART } },
+        });
+        expect(partsOfType({ parts: message.parts, type: 'visual' })).toEqual([
+          { type: 'visual', id: expect.any(String), spec: MONTHLY_CHART },
+        ]);
+        expect(
+          partsOfType({ parts: message.parts, type: 'toolCall' }).map((call) => [call.toolName, call.status]),
+        ).toEqual([
+          ['run_analysis', 'ok'],
+          ['render_chart', 'ok'],
+        ]);
+        expect(fakes.readBridgeCalls().map((call) => call.status)).toEqual([200, 200, 200]);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      'reaches the model as a tool error when the code times out, and the run still completes',
+      async () => {
+        const threadId = await arrange({
+          script: [{ call: 'run_analysis', args: { code: TIMEOUT_CODE } }, { text: 'The calculation took too long.' }],
+        });
+
+        const { events, message } = await send({ threadId, text: 'Compute something heavy' });
+
+        expect(events.at(-1)).toMatchObject({ type: 'run.finished', status: 'complete' });
+        const [analysis] = partsOfType({ parts: message.parts, type: 'analysis' });
+        expect(analysis).toMatchObject({ status: 'error', error: expect.stringContaining('timeout') });
+        const [call] = partsOfType({ parts: message.parts, type: 'toolCall' });
+        expect(call).toMatchObject({ toolName: 'run_analysis', status: 'error' });
+        expect(message.plainText).toBe('The calculation took too long.');
+      },
+      TEST_TIMEOUT_MS,
+    );
+  });
 });

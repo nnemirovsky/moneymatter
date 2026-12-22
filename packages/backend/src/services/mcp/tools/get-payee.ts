@@ -1,5 +1,5 @@
+import { recordId } from '@common/lib/zod/custom-types';
 import { getPayee } from '@services/payees';
-import { z } from 'zod';
 
 import { defineTool } from '../define-tool';
 
@@ -10,7 +10,7 @@ export const getPayeeTool = defineTool({
   description:
     'Fetch a single Payee with aliases and computed stats. Useful when the user references a merchant by id and wants its full record.',
   input: {
-    id: z.string().describe('Payee id.'),
+    id: recordId().describe('Payee id.'),
   },
   run: async ({ userId, args }) => {
     const { payee, stats } = await getPayee({ userId, id: args.id });

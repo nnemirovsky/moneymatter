@@ -6,6 +6,8 @@ import isPlainObject from 'lodash/isPlainObject';
 
 import { BACKUP_TABLES, type BackupFileName } from '../registry';
 import { sha256Hex } from '../sha256';
+import { detectArchiveLayout } from './archive-layout';
+import { convertForkArchive } from './convert-fork-archive';
 import { FIRST_DECIMAL_MONEY_FORMAT_VERSION, assertDecimalMoney, convertV1MoneyToDecimal } from './convert-v1-money';
 import { fillUserRateEffectiveDates, forceKnownUserRateSources } from './fill-user-rate-effective-dates';
 import { normalizeLegacyArchive } from './normalize-legacy-archive';
@@ -221,7 +223,8 @@ export async function loadBackupArchive({
     parsedByPath.set(path, parseJson({ buffer: bytes, path }));
   }
 
-  normalizeLegacyArchive({ formatVersion, parsedByPath });
+  const { schemaVersion, isForkLayout } = detectArchiveLayout({ formatVersion, parsedByPath });
+  normalizeLegacyArchive({ formatVersion: schemaVersion, parsedByPath });
 
   const data = new Map<BackupFileName, Row[]>();
   let user: Row | null = null;
@@ -244,8 +247,12 @@ export async function loadBackupArchive({
     data.set(name, assertRowArray({ value, path }));
   }
 
-  // Older archives store money as integer cents; every later step expects decimals.
-  if (formatVersion < FIRST_DECIMAL_MONEY_FORMAT_VERSION) {
+  // Older archives store money as integer cents; every later step expects decimals. The fork's own
+  // versions 2 and 3 hold decimals already.
+  if (isForkLayout) {
+    const path = 'reference/custom-currencies.json';
+    convertForkArchive({ data, customCurrencies: assertRowArray({ value: parsedByPath.get(path) ?? [], path }) });
+  } else if (formatVersion < FIRST_DECIMAL_MONEY_FORMAT_VERSION) {
     convertV1MoneyToDecimal({ data });
   }
   assertDecimalMoney({ data });

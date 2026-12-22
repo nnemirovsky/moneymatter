@@ -2,10 +2,12 @@ import { isTwoLegTransfer } from '@bt/shared/types';
 import RefundTransactions from '@models/refund-transactions.model';
 import { findTransactions } from '@models/transactions-query';
 import * as Transactions from '@models/transactions.model';
+import { settleTransactionCards } from '@services/chat/inbox/inbox-resolution';
 import { withTransaction } from '@services/common/with-transaction';
 import { syncRefundLinkedFlags } from '@services/tx-refunds/sync-refund-linked-flags';
 import { Op } from 'sequelize';
 
+import { markSuggestionsStale } from '../reconciliation/duplicate-suggestions';
 import { assertTrashable } from './find-non-trashable-ids';
 
 /**
@@ -32,6 +34,10 @@ export const trashTransaction = withTransaction(async ({ tx }: { tx: Transaction
   for (const leg of legs) {
     await Transactions.deleteTransactionById({ id: leg.id, userId: leg.userId, trash: true });
   }
+
+  // A pair with a trashed side is no longer a question, and neither are the cards about the payment.
+  await markSuggestionsStale({ transactionIds: legIds });
+  await settleTransactionCards({ transactionIds: legIds });
 
   const refundLinks = await RefundTransactions.findAll({
     where: { [Op.or]: [{ originalTxId: { [Op.in]: legIds } }, { refundTxId: { [Op.in]: legIds } }] },

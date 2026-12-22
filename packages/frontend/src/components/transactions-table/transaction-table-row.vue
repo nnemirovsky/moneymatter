@@ -58,14 +58,22 @@
     >
       <!-- Date -->
       <template v-if="column.id === TABLE_COLUMN.date">
-        <span class="text-muted-foreground tabular-nums">{{ formattedDate }}</span>
+        <TransactionDateTooltip
+          :time="tx.time"
+          :time-zone="tx.timeZone"
+          :utc-offset-minutes="tx.utcOffsetMinutes"
+          :disabled="!!tx.valueDate"
+        >
+          <span class="text-muted-foreground tabular-nums">{{ formattedDate }}</span>
+        </TransactionDateTooltip>
       </template>
 
       <!-- Account -->
       <template v-else-if="column.id === TABLE_COLUMN.account">
         <div class="flex items-center gap-1.5">
           <AccountLogo v-if="accountFrom" :account="accountFrom" class="size-5 shrink-0" />
-          <span class="truncate">{{ accountFrom?.name }}</span>
+          <span class="min-w-0 truncate">{{ accountFrom?.name }}</span>
+          <CurrencyChip v-if="accountFrom?.currencyCode" :code="accountFrom.currencyCode" />
           <PaymentIndicator :transaction="tx" />
           <template v-if="isTwoLegTransferRow">
             <ArrowRightIcon :size="13" :class="['shrink-0 opacity-60', ownLegIsIncome && 'rotate-180']" />
@@ -74,7 +82,11 @@
               :account="transferDestinationAccount"
               class="size-5 shrink-0"
             />
-            <span class="truncate">{{ transferDestinationName }}</span>
+            <span class="min-w-0 truncate">{{ transferDestinationName }}</span>
+            <CurrencyChip
+              v-if="transferDestinationAccount?.currencyCode"
+              :code="transferDestinationAccount.currencyCode"
+            />
           </template>
           <i18n-t
             v-else-if="isValuation({ transaction: tx })"
@@ -269,6 +281,7 @@
 <script lang="ts" setup>
 import AccountLogo from '@/components/common/account-logo.vue';
 import BrandLogo from '@/components/common/brand-logo.vue';
+import CurrencyChip from '@/components/common/currency-chip.vue';
 import { toEntityLogoDisplayProps, toLogoDisplayProps, toLogoSelection } from '@/components/common/logo-selection';
 import CategoryCircle from '@/components/common/category-circle.vue';
 import CurrencyAmount from '@/components/common/currency-amount.vue';
@@ -279,6 +292,7 @@ import { Checkbox } from '@/components/lib/ui/checkbox';
 import { ScrollArea } from '@/components/lib/ui/scroll-area';
 import { DesktopOnlyTooltip } from '@/components/lib/ui/tooltip';
 import { getPaymentRowAmounts } from '@/components/dialogs/manage-transaction/utils/payment-legs';
+import TransactionDateTooltip from '@/components/transactions-list/transaction-date-tooltip.vue';
 import AttachmentIndicator from '@/components/transactions-list/indicators/attachment-indicator.vue';
 import PaymentIndicator from '@/components/transactions-list/indicators/payment-indicator.vue';
 import ExcludeFromStatsIndicator from '@/components/transactions-list/indicators/exclude-from-stats-indicator.vue';

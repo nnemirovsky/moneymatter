@@ -47,6 +47,10 @@ export const executeImportController = createController(
       recalculateBalance,
     } = body;
 
+    // Stores the header's zone for a user who has none, and the import reads it from the settings.
+    // The `UTC` fallback is nobody's choice, so it is not passed on to be recorded on the rows.
+    await requestTimezone({ req });
+
     const jobId = await queueCsvImport({
       userId: user.id,
       fileContent,
@@ -59,7 +63,7 @@ export const executeImportController = createController(
       skipUnpriceableIndices,
       defaultAccountId,
       defaultCategoryId,
-      timezone: timezone ?? (await requestTimezone({ req })),
+      timezone,
       recalculateBalance,
     });
 

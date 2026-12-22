@@ -45,6 +45,7 @@ import {
 } from './reconciliation';
 import { resolveRevertSubscriptionPeriod } from './revert-subscription-period';
 import type { PreviewResolver } from './types';
+import { resolveUpdateSubscriptionPeriod } from './update-subscription-period';
 
 const USER = 7;
 const ACCOUNT = '3f1b9c2e-8d4a-4b6e-9c1d-2a7e5f0b8c11';
@@ -153,7 +154,9 @@ describe('transaction and settings previews', () => {
 
       jest
         .mocked(transactionsQuery.findTransactions)
-        .mockResolvedValue([tx(1, { accountType: ACCOUNT_TYPES.system })] as never);
+        .mockResolvedValue([
+          tx(1, { accountType: ACCOUNT_TYPES.system, externalData: { balanceAdjustment: true } }),
+        ] as never);
       await expect(
         run({
           resolver: resolveRemoveDuplicateTransactions,
@@ -174,6 +177,40 @@ describe('transaction and settings previews', () => {
           args: { transactionIds: [uuid(1)] },
         }),
       ).rejects.toBeInstanceOf(PreviewError);
+    });
+
+    it('accepts a payment an ingest pipeline planned and rows of a manual account', async () => {
+      const plan = tx(1, { isPlanned: true, externalData: { cardPayment: { merchant: 'Wolt' } } });
+      jest
+        .mocked(transactionsQuery.findTransactions)
+        .mockResolvedValue([plan, tx(2, { accountType: ACCOUNT_TYPES.system })] as never);
+
+      const merge = await run({
+        resolver: resolveMergeDuplicateTransactions,
+        toolName: 'merge_duplicate_transactions',
+        args: { transactionIds: [uuid(1), uuid(2)], survivorId: uuid(2) },
+      });
+      expect(merge.affectedCount).toBe(1);
+
+      const remove = await run({
+        resolver: resolveRemoveDuplicateTransactions,
+        toolName: 'remove_duplicate_transactions',
+        args: { transactionIds: [uuid(1), uuid(2)] },
+      });
+      expect(remove.affectedCount).toBe(2);
+    });
+
+    it('refuses to keep an ingest plan when a booked row is merged into it', async () => {
+      const plan = tx(1, { isPlanned: true, externalData: { cardPayment: { merchant: 'Wolt' } } });
+      jest.mocked(transactionsQuery.findTransactions).mockResolvedValue([plan, tx(2)] as never);
+
+      await expect(
+        run({
+          resolver: resolveMergeDuplicateTransactions,
+          toolName: 'merge_duplicate_transactions',
+          args: { transactionIds: [uuid(1), uuid(2)], survivorId: uuid(1) },
+        }),
+      ).rejects.toMatchObject({ messageKey: 'chat.cards.reconciliationPlannedSurvivor' });
     });
 
     it('counts a duplicate on an account the user can no longer see but shows none of its details', async () => {
@@ -278,6 +315,14 @@ describe('transaction and settings previews', () => {
       jest.spyOn(Accounts, 'findAll').mockResolvedValue([{ id: ACCOUNT, type: ACCOUNT_TYPES.system }] as never);
 
       await expect(restore()).rejects.toMatchObject({ messageKey: 'chat.cards.restoreAccountDisconnected' });
+    });
+
+    it('accepts a row the user typed on a bank account', async () => {
+      const typed = tx(1, { accountType: ACCOUNT_TYPES.system });
+      jest.mocked(transactionsQuery.findTransactions).mockResolvedValue([typed, tx(2)] as never);
+      jest.spyOn(Accounts, 'findAll').mockResolvedValue([{ id: ACCOUNT, type: ACCOUNT_TYPES.enableBanking }] as never);
+
+      expect((await restore()).affectedCount).toBe(2);
     });
   });
 
@@ -432,8 +477,20 @@ describe('transaction and settings previews', () => {
   describe('delete_exchange_rates', () => {
     it('lists the rates the removal takes away', async () => {
       const find = jest.spyOn(UserExchangeRates, 'findAll').mockResolvedValue([
-        { baseCode: 'EUR', quoteCode: 'USD', rate: 2, date: new Date('2026-10-02T00:00:00Z') },
-        { baseCode: 'USD', quoteCode: 'EUR', rate: 0.5, date: new Date('2026-10-03T00:00:00Z') },
+        {
+          baseCode: 'PTS',
+          quoteCode: 'USD',
+          effectiveDate: '2026-10-01',
+          rate: 2,
+          date: new Date('2026-10-02T00:00:00Z'),
+        },
+        {
+          baseCode: 'USD',
+          quoteCode: 'PTS',
+          effectiveDate: '2026-10-01',
+          rate: 0.5,
+          date: new Date('2026-10-03T00:00:00Z'),
+        },
       ] as never);
 
       const { preview, affectedCount, snapshot } = await run({
@@ -441,19 +498,24 @@ describe('transaction and settings previews', () => {
         toolName: 'delete_exchange_rates',
         args: {
           pairs: [
-            { baseCode: 'EUR', quoteCode: 'USD' },
-            { baseCode: 'USD', quoteCode: 'EUR' },
+            { baseCode: 'PTS', quoteCode: 'USD', effectiveDate: '2026-10-01' },
+            { baseCode: 'USD', quoteCode: 'PTS', effectiveDate: '2026-10-01' },
           ],
         },
       });
 
       expect((find.mock.calls[0]![0] as any).where[Op.or]).toEqual([
-        { userId: USER, baseCode: 'EUR', quoteCode: 'USD' },
-        { userId: USER, baseCode: 'USD', quoteCode: 'EUR' },
+        { userId: USER, baseCode: 'PTS', quoteCode: 'USD', effectiveDate: '2026-10-01' },
+        { userId: USER, baseCode: 'USD', quoteCode: 'PTS', effectiveDate: '2026-10-01' },
       ]);
       expect((find.mock.calls[0]![0] as any).raw).toBe(true);
       expect(preview.affected).toMatchObject({ count: 2, truncated: false });
-      expect(preview.affected!.rows[0]).toEqual({ pair: 'EUR/USD', rate: 2 });
+      expect(preview.affected!.rows[0]).toEqual({
+        pair: 'PTS/USD',
+        effectiveDate: '2026-10-01',
+        rate: 2,
+        source: null,
+      });
       expect(affectedCount).toBe(2);
       expect(snapshot.targetCount).toBe(2);
       expect(snapshot.updatedAt).toBe('2026-10-03T00:00:00.000Z');
@@ -468,8 +530,8 @@ describe('transaction and settings previews', () => {
           toolName: 'delete_exchange_rates',
           args: {
             pairs: [
-              { baseCode: 'EUR', quoteCode: 'USD' },
-              { baseCode: 'USD', quoteCode: 'EUR' },
+              { baseCode: 'PTS', quoteCode: 'USD' },
+              { baseCode: 'USD', quoteCode: 'PTS' },
             ],
           },
         }),
@@ -602,6 +664,42 @@ describe('transaction and settings previews', () => {
 
       jest.spyOn(SubscriptionPeriods, 'findOne').mockResolvedValue(null);
       await expect(revert()).rejects.toMatchObject({ messageKey: 'chat.cards.targetNotFound' });
+    });
+  });
+
+  describe('update_recurring_payment_period', () => {
+    const args = { subscriptionId: uuid(60), periodId: uuid(61), notes: 'New note' };
+    const update = () =>
+      run({ resolver: resolveUpdateSubscriptionPeriod, toolName: 'update_recurring_payment_period', args });
+
+    beforeEach(() => {
+      jest.spyOn(Subscriptions, 'findOne').mockResolvedValue({ id: uuid(60) } as never);
+    });
+
+    it('shows the period with the note it has now, in any status', async () => {
+      jest.spyOn(SubscriptionPeriods, 'findOne').mockResolvedValue({
+        id: uuid(61),
+        updatedAt: new Date('2026-10-05T00:00:00Z'),
+        toJSON: () => ({ id: uuid(61), status: 'paid', notes: 'Old note' }),
+      } as never);
+
+      const { preview, snapshot, affectedCount } = await update();
+
+      expect(preview.before).toEqual({ id: uuid(61), status: 'paid', notes: 'Old note' });
+      expect(snapshot).toEqual({
+        updatedAt: '2026-10-05T00:00:00.000Z',
+        targetHash: hashTargetIds({ ids: [uuid(61)] }),
+        targetCount: 1,
+      });
+      expect(affectedCount).toBeUndefined();
+    });
+
+    it('refuses a period that is not there, and one of a subscription the user does not own', async () => {
+      jest.spyOn(SubscriptionPeriods, 'findOne').mockResolvedValue(null);
+      await expect(update()).rejects.toMatchObject({ messageKey: 'chat.cards.targetNotFound' });
+
+      jest.spyOn(Subscriptions, 'findOne').mockResolvedValue(null);
+      await expect(update()).rejects.toMatchObject({ messageKey: 'chat.cards.targetNotFound' });
     });
   });
 

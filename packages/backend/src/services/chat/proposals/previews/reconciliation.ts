@@ -1,4 +1,4 @@
-import { ACCOUNT_TYPES, isLinkedTransfer } from '@bt/shared/types';
+import { ACCOUNT_TYPES, isIngestPlan, isLinkedTransfer } from '@bt/shared/types';
 import Accounts from '@models/accounts.model';
 import RefundTransactions from '@models/refund-transactions.model';
 import { findTransactions } from '@models/transactions-query';
@@ -21,9 +21,9 @@ import {
 import type { PreviewResolver } from './types';
 
 /**
- * Both reconciliation services refuse rows of a manual account, planned rows, transfers and rows with
- * a refund link. A refund link is read from the link rows, since the flag on a row is off while the
- * other side of the link sits in Trash.
+ * Both reconciliation services refuse balance adjustments, planned rows no ingest pipeline wrote,
+ * transfers and rows with a refund link. A refund link is read from the link rows, since the flag on
+ * a row is off while the other side of the link sits in Trash.
  */
 const findRefused = async ({ rows }: { rows: Transactions[] }): Promise<Transactions[]> => {
   const ids = rows.map((row) => row.id);
@@ -35,8 +35,8 @@ const findRefused = async ({ rows }: { rows: Transactions[] }): Promise<Transact
 
   return rows.filter(
     (row) =>
-      row.accountType === ACCOUNT_TYPES.system ||
-      row.isPlanned ||
+      (row.accountType === ACCOUNT_TYPES.system && row.externalData?.balanceAdjustment === true) ||
+      (row.isPlanned && !isIngestPlan({ tx: row })) ||
       isLinkedTransfer({ tx: row }) ||
       refundLinked.has(row.id),
   );
@@ -53,14 +53,16 @@ async function loadDuplicates({
 }): Promise<Transactions[]> {
   assertConcreteTargets({ value: ids, what: 'transactions' });
 
-  const rows = await loadUserTransactions({ userId, ids, lock });
+  // `externalData` tells an ingest plan, which the services accept, from the owner's own plan, and
+  // marks a balance adjustment, which they refuse.
+  const rows = await loadUserTransactions({ userId, ids, lock, extraAttributes: ['externalData'] });
   if (rows.length !== ids.length) throw targetNotFound({ what: 'transactions' });
 
   if ((await findRefused({ rows })).length > 0) {
     throw new PreviewError({
       messageKey: 'chat.cards.reconciliationRefused',
       message:
-        'Rows of a manual account, planned rows, transfers and refund-linked rows cannot be removed or merged as duplicates',
+        'Balance adjustments, planned rows, transfers and refund-linked rows cannot be removed or merged as duplicates',
     });
   }
   return rows;
@@ -94,6 +96,13 @@ export const resolveMergeDuplicateTransactions: PreviewResolver = async ({ userI
   const survivor = rows.find((row) => row.id === survivorId);
   if (!survivor) throw targetNotFound({ what: 'surviving transaction' });
   const removed = rows.filter((row) => row.id !== survivorId);
+  // The merge service keeps a booked row over a plan, never the other way round.
+  if (survivor.isPlanned && removed.some((row) => !row.isPlanned)) {
+    throw new PreviewError({
+      messageKey: 'chat.cards.reconciliationPlannedSurvivor',
+      message: 'A planned payment cannot be the one that stays when it is merged with a booked row',
+    });
+  }
   const survivorVisible = (await keepVisibleRows({ userId, rows: [survivor] })).length > 0;
 
   return {
@@ -137,7 +146,14 @@ export const resolveRestoreRemovedTransactions: PreviewResolver = async ({ userI
     attributes: ['id', 'type'],
   });
   const accountTypes = new Map(accounts.map((account) => [account.id, account.type]));
-  if (rows.some((row) => accountTypes.get(row.accountId) !== row.accountType)) {
+  const isDisconnected = ({ row }: { row: Transactions }) => {
+    const accountType = accountTypes.get(row.accountId);
+    // A row the user typed on a bank account keeps the manual type, and the service restores it.
+    const isManualRowOnBankAccount =
+      row.accountType === ACCOUNT_TYPES.system && !!accountType && accountType !== ACCOUNT_TYPES.system;
+    return accountType !== row.accountType && !isManualRowOnBankAccount;
+  };
+  if (rows.some((row) => isDisconnected({ row }))) {
     throw new PreviewError({
       messageKey: 'chat.cards.restoreAccountDisconnected',
       message: 'The account of a removed transaction was disconnected from its bank, so it cannot be restored',

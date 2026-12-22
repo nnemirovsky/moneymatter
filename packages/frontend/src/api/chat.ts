@@ -6,6 +6,7 @@ import {
   ATTACHMENT_FILENAME_HEADER,
   CHAT_DOCUMENT_PASSWORD_HEADER,
   type ChatAppliedPage,
+  type ChatBadgeTotal,
   type ChatApproveAllRequest,
   type ChatApproveAllResponse,
   type ChatApproveRequest,
@@ -16,11 +17,11 @@ import {
   type ChatDefaultConnection,
   type ChatEditProposalRequest,
   type ChatProposalCard,
-  type ChatRetentionDays,
   type ChatRunEvent,
   type ChatSendMessageRequest,
   type ChatSendMessageResponse,
   type ChatSettings,
+  type ChatSettingsUpdate,
   type ChatThread,
   type ChatThreadListPage,
   type ChatThreadWithMessages,
@@ -77,11 +78,12 @@ export const deleteChatThread = async ({ threadId }: { threadId: string }): Prom
   await api.delete(`/chat/threads/${threadId}`);
 };
 
-export const updateChatSettings = ({
-  retentionDays,
-}: {
-  retentionDays: ChatRetentionDays | null;
-}): Promise<ChatSettings> => api.put('/chat/settings', { retentionDays });
+/** Sends only the settings the update names; the answer carries all of them. */
+export const updateChatSettings = (update: ChatSettingsUpdate): Promise<ChatSettings> =>
+  api.put('/chat/settings', update);
+
+/** What waits across every thread, for the AI chat entry of the navigation. */
+export const getChatBadgeTotal = (): Promise<ChatBadgeTotal> => api.get('/chat/badge');
 
 export const uploadChatAttachment = ({
   threadId,
@@ -109,6 +111,20 @@ export const sendChatMessage = ({
   threadId: string;
   payload: ChatSendMessageRequest;
 }): Promise<ChatSendMessageResponse> => api.post(`/chat/threads/${threadId}/messages`, { ...payload });
+
+/**
+ * Tells the server this thread is being looked at, so it holds back the push for a finished reply. The mark
+ * lasts `CHAT_PRESENCE_TTL_MS`, which is why it is repeated. Silent: a lost beat or a thread that no longer
+ * exists is not worth a toast.
+ */
+export const sendChatPresence = async ({ threadId }: { threadId: string }): Promise<void> => {
+  await api.put('/chat/presence', { threadId }, { silent: true });
+};
+
+/** The thread is no longer looked at. */
+export const clearChatPresence = async ({ threadId }: { threadId: string }): Promise<void> => {
+  await api.delete('/chat/presence', { query: { threadId } }, { silent: true });
+};
 
 export const cancelChatRun = ({ runId }: { runId: string }): Promise<ChatCancelRunResponse> =>
   api.post(`/chat/runs/${runId}/cancel`);

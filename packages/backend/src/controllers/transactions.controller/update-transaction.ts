@@ -28,6 +28,7 @@ export default createController(schema, async ({ user, params, body }) => {
     externalReference,
     location,
     time,
+    timeZone,
     transactionType,
     paymentType,
     accountId,
@@ -109,6 +110,8 @@ export default createController(schema, async ({ user, params, body }) => {
       excludeFromAssetTotals,
       countPrincipalAsSpending,
     }),
+    // `null` clears the recorded zone, so it stays out of removeUndefinedKeys.
+    ...(timeZone !== undefined ? { timeZone } : {}),
     // payeeId can be null to clear the link, so don't strip undefined here.
     ...(payeeId !== undefined ? { payeeId } : {}),
     ...(linkedAssetId !== undefined ? { linkedAssetId } : {}),

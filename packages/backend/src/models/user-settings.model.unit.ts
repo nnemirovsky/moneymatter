@@ -63,6 +63,30 @@ describe('ZodSettingsPatchSchema – locale field', () => {
   });
 });
 
+describe('ZodSettingsSchema – assistant notification preferences', () => {
+  it('accepts a single channel and adds no defaults', () => {
+    const settings = ZodSettingsSchema.safeParse({ notifications: { assistant: { browser: false } } });
+    const patch = ZodSettingsPatchSchema.safeParse({ notifications: { assistant: { enabled: false } } });
+
+    expect(settings.data?.notifications).toStrictEqual({ assistant: { browser: false } });
+    expect(patch.data).toStrictEqual({ notifications: { assistant: { enabled: false } } });
+  });
+
+  it('rejects an email channel, which the assistant never sends', () => {
+    expect(ZodSettingsPatchSchema.safeParse({ notifications: { assistant: { email: true } } }).success).toBe(false);
+  });
+});
+
+describe('ZodSettingsSchema – time zone keys', () => {
+  it('stores where the zone comes from and the clock, and a patch may clear the clock', () => {
+    expect(
+      ZodSettingsSchema.safeParse({ timezone: 'Asia/Tbilisi', timeZoneSource: 'manual', hourCycle: 'h23' }).data,
+    ).toMatchObject({ timezone: 'Asia/Tbilisi', timeZoneSource: 'manual', hourCycle: 'h23' });
+    expect(ZodSettingsPatchSchema.safeParse({ hourCycle: null }).success).toBe(true);
+    expect(ZodSettingsPatchSchema.safeParse({ timezone: null }).success).toBe(false);
+  });
+});
+
 describe('ZodSettingsSchema – ai.chat.retentionDays', () => {
   it.each([7, 30, 90, 365, null])('accepts %s', (retentionDays) => {
     const result = ZodSettingsSchema.safeParse({ ai: { chat: { retentionDays } } });

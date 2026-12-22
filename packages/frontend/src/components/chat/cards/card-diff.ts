@@ -1,6 +1,6 @@
 import type { ChatCardField, ChatProposalCard } from '@bt/shared/types';
 
-import { keptCurrencyOf } from './card-values';
+import { fieldEntityKind, keptCurrencyOf } from './card-values';
 
 /**
  * How a row of the card reads: an `added` field fills in something that was empty, a `changed` one replaces a real
@@ -12,6 +12,8 @@ export type CardRowTone = 'normal' | 'changed' | 'added';
 export const hasOldValue = ({ field }: { field: ChatCardField }): boolean => {
   const { before } = field;
   if (before === undefined) return false;
+  // A retention of null is a choice ("never"), not an empty value.
+  if (before === null && field.path === 'retentionDays') return true;
   return !isBlank({ value: before });
 };
 
@@ -20,6 +22,7 @@ const isBlank = ({ value }: { value: unknown }) =>
 
 /** Whether the card leaves the field as it was: the same value, or blank before and after (an empty note stays empty). */
 const isUnchanged = ({ field }: { field: ChatCardField }): boolean => {
+  if (field.path === 'retentionDays') return field.value === field.before;
   if (isBlank({ value: field.value }) && isBlank({ value: field.before })) return true;
   return JSON.stringify(field.value) === JSON.stringify(field.before);
 };
@@ -51,12 +54,31 @@ export const buildCardRows = ({ card }: { card: ChatProposalCard }): CardRow[] =
   };
   const target = card.target ?? [];
 
-  if (target.length === 0) {
+  if (target.length === 0 || card.ingestRequest) {
     return card.fields.map((field) => ({ field, tone: toneOf({ field }), source: 'card' }));
+  }
+
+  // A source the card carries is drawn with its icon from the argument that names it, not from the text row.
+  if (card.source && card.entity === 'notificationSource') {
+    const named = card.fields.find(
+      (field) => field.namesRecord === true && fieldEntityKind({ field }) === 'notificationSource',
+    );
+    if (named) {
+      return [
+        { field: named, tone: 'normal', source: 'card' },
+        ...target
+          .filter((field) => keyOf({ field }) !== 'name')
+          .map((field): CardRow => ({ field, tone: 'normal', source: 'target' })),
+        ...card.fields
+          .filter((field) => field !== named)
+          .map((field): CardRow => ({ field, tone: toneOf({ field }), source: 'card' })),
+      ];
+    }
   }
 
   const fields = card.fields.filter((field) => field.namesRecord !== true);
   const used = new Set<ChatCardField>();
+
   const identifying = target.map((identified): CardRow => {
     const own = fields.find((field) => keyOf({ field }) === keyOf({ field: identified }));
     if (!own) return { field: identified, tone: 'normal', source: 'target' };

@@ -50,6 +50,7 @@ import {
   RepeatIcon,
   SettingsIcon,
   SkipForwardIcon,
+  StickyNoteIcon,
   Trash2Icon,
   UndoIcon,
   UnlinkIcon,
@@ -65,6 +66,7 @@ import { AUTOMATION_MODES, type AutomationMode, deriveAutomationMode } from './a
 import EditAutomationDialog from './components/edit-automation-dialog.vue';
 import EditBasicsDialog from './components/edit-basics-dialog.vue';
 import EditOrganizeDialog from './components/edit-organize-dialog.vue';
+import EditPeriodNoteDialog from './components/edit-period-note-dialog.vue';
 import EditScheduleDialog from './components/edit-schedule-dialog.vue';
 import LinkedTransactionsSection from './components/linked-transactions-section.vue';
 import MovePeriodDialog from './components/move-period-dialog.vue';
@@ -470,6 +472,15 @@ const revertDescriptionKey = computed(() => {
   return 'planned.subscriptions.periods.dialogs.revertDescription';
 });
 
+// Edit period note
+const noteTarget = ref<SubscriptionPeriodModel | null>(null);
+const isNoteDialogOpen = computed({
+  get: () => !!noteTarget.value,
+  set: (val: boolean) => {
+    if (!val) noteTarget.value = null;
+  },
+});
+
 const isPeriodActionPending = computed(
   () => isMarkingPaid.value || isSkipping.value || isUnlinkingPeriod.value || isReverting.value,
 );
@@ -746,7 +757,7 @@ async function openTransaction({ transactionId }: { transactionId: string }) {
           <dl class="grid gap-1.5 text-sm">
             <div class="flex items-baseline justify-between gap-3">
               <dt class="text-muted-foreground">{{ $t('planned.subscriptions.form.categoryLabel') }}</dt>
-              <dd class="flex items-center gap-1.5 text-right font-medium">
+              <dd class="flex min-w-0 items-center gap-1.5 text-right font-medium wrap-anywhere">
                 <template v-if="subscription.category">
                   <span
                     class="inline-block size-2.5 shrink-0 rounded-full"
@@ -759,7 +770,7 @@ async function openTransaction({ transactionId }: { transactionId: string }) {
             </div>
             <div v-if="subscription.payeeId" class="flex items-center justify-between gap-3">
               <dt class="text-muted-foreground">{{ $t('planned.subscriptions.form.payeeLabel') }}</dt>
-              <dd class="flex items-center gap-1.5 text-right font-medium">
+              <dd class="flex min-w-0 items-center gap-1.5 text-right font-medium wrap-anywhere">
                 <template v-if="resolvedPayee">
                   <BrandLogo
                     v-bind="toEntityLogoDisplayProps(resolvedPayee)"
@@ -773,13 +784,14 @@ async function openTransaction({ transactionId }: { transactionId: string }) {
             </div>
             <div class="flex items-baseline justify-between gap-3">
               <dt class="text-muted-foreground">{{ $t('planned.subscriptions.form.tagsLabel') }}</dt>
-              <dd class="flex flex-wrap justify-end gap-1 text-right font-medium">
+              <dd class="flex min-w-0 flex-wrap justify-end gap-1 text-right font-medium">
                 <template v-if="resolvedTags.length">
                   <span
                     v-for="tag in visibleTags"
                     :key="tag.id"
-                    class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium text-white/90"
+                    class="inline-block max-w-full truncate rounded-full px-2 py-0.5 text-xs font-medium text-white/90"
                     :style="{ backgroundColor: tag.color }"
+                    :title="tag.name"
                   >
                     {{ tag.name }}
                   </span>
@@ -1009,6 +1021,17 @@ async function openTransaction({ transactionId }: { transactionId: string }) {
                     <SkipForwardIcon class="size-4" />
                   </Button>
                 </DesktopOnlyTooltip>
+                <DesktopOnlyTooltip :content="$t('planned.subscriptions.periods.tooltips.editNote')">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    :aria-label="$t('planned.subscriptions.periods.tooltips.editNote')"
+                    :disabled="isPeriodActionPending"
+                    @click="noteTarget = period"
+                  >
+                    <StickyNoteIcon class="size-4" />
+                  </Button>
+                </DesktopOnlyTooltip>
                 <DesktopOnlyTooltip
                   v-if="period.transactionId"
                   :content="$t('planned.subscriptions.periods.tooltips.unlinkTransaction')"
@@ -1142,6 +1165,8 @@ async function openTransaction({ transactionId }: { transactionId: string }) {
         {{ $t(revertDescriptionKey, { date: revertTarget?.dueDate }) }}
       </template>
     </ResponsiveAlertDialog>
+
+    <EditPeriodNoteDialog v-model:open="isNoteDialogOpen" :subscription-id="subscription.id" :period="noteTarget" />
 
     <!-- Mark-paid flow (decides instant vs. amount dialog internally) -->
     <SubscriptionMarkPaidDialog ref="markPaidRef" @paid="invalidateQueries" />

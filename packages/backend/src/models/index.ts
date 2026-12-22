@@ -19,6 +19,7 @@ import BudgetLinesModel from './budget-lines.model';
 import BudgetPeriodsModel from './budget-periods.model';
 import BudgetPlanAccountsModel from './budget-plan-accounts.model';
 import BudgetPlansModel from './budget-plans.model';
+import CardAccountMappingsModel from './card-account-mappings.model';
 import CategoriesModel from './categories.model';
 import CategoryTagsModel from './category-tags.model';
 import ChatAttachmentsModel from './chat-attachments.model';
@@ -28,6 +29,7 @@ import ChatThreadsModel from './chat-threads.model';
 import { connection } from './connection';
 import CurrenciesModel from './currencies.model';
 import DeviceTokensModel from './device-tokens.model';
+import DuplicateSuggestionsModel from './duplicate-suggestions.model';
 import ExchangeRatesModel from './exchange-rates.model';
 import FeatureUsagesModel from './feature-usages.model';
 import GiftsModel from './gifts.model';
@@ -35,6 +37,10 @@ import GoalAccountsModel from './goal-accounts.model';
 import GoalsModel from './goals.model';
 import ImportBatchAccountEffectsModel from './import-batch-account-effects.model';
 import ImportBatchesModel from './import-batches.model';
+import IngestDebugEventsModel from './ingest-debug-events.model';
+import IngestRequestsModel from './ingest-requests.model';
+import IngestSettingsModel from './ingest-settings.model';
+import IngestTokensModel from './ingest-tokens.model';
 import HoldingsModel from './investments/holdings.model';
 import InvestmentTransactionModel from './investments/investment-transaction.model';
 import PortfolioBalancesModel from './investments/portfolio-balances.model';
@@ -48,6 +54,7 @@ import WatchlistItemsModel from './investments/watchlist-items.model';
 import WatchlistSectionsModel from './investments/watchlist-sections.model';
 import LoanDetailsModel from './loan-details.model';
 import LoanPaymentTagsModel from './loan-payment-tags.model';
+import NotificationSourcesModel from './notification-sources.model';
 import NotificationsModel from './notifications.model';
 import PayeeAliasesModel from './payee-aliases.model';
 import PayeeIgnoredNamesModel from './payee-ignored-names.model';
@@ -171,6 +178,13 @@ const models = [
   PayeesModel,
   PayeeAliasesModel,
   BrandLogosModel,
+  IngestTokensModel,
+  IngestRequestsModel,
+  IngestDebugEventsModel,
+  IngestSettingsModel,
+  CardAccountMappingsModel,
+  NotificationSourcesModel,
+  DuplicateSuggestionsModel,
   PayeeIgnoredNamesModel,
   PayeeTagsModel,
   CategoryTagsModel,

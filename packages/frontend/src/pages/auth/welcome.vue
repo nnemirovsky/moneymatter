@@ -11,7 +11,7 @@ import { useCurrencyName } from '@/composable/formatters';
 import { useUserSettings } from '@/composable/data-queries/user-settings';
 import { CUSTOM_BREAKPOINTS, useWindowBreakpoints } from '@/composable/window-breakpoints';
 import { isApiErrorWithCode } from '@/js/errors';
-import { getDeviceTimezone } from '@/js/helpers';
+import { getDeviceTimezone, isSameTimezone } from '@/js/helpers';
 import { trackAnalyticsEvent } from '@/lib/posthog';
 import { captureException } from '@/lib/sentry';
 import { cn } from '@/lib/utils';
@@ -225,7 +225,13 @@ const finish = async () => {
     queryClient.setQueryData(
       VUE_QUERY_CACHE_KEYS.userSettings,
       await patchUserSettings({
-        ...(flow.value.timezone ? { timezone: flow.value.timezone } : {}),
+        ...(flow.value.timezone
+          ? {
+              timezone: flow.value.timezone,
+              // A zone other than the device's is a choice to keep; the device sync would overwrite it.
+              timeZoneSource: isSameTimezone({ a: flow.value.timezone, b: timeZone }) ? 'device' : 'manual',
+            }
+          : {}),
         colorTheme: { light: flow.value.colorTheme },
       }),
     );

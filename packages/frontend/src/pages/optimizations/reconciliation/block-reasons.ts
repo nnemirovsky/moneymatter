@@ -1,11 +1,10 @@
-import { isOnBankAccount } from '@/common/utils/bank-row-permissions';
 import {
   RECONCILIATION_MERGE_MAX,
   RECONCILIATION_MERGE_MIN,
   RECONCILIATION_REMOVE_MAX,
   ACCOUNT_TYPES,
+  isIngestPlan,
   isLinkedTransfer,
-  type AccountModel,
   type RecordId,
   type TransactionModel,
   type ReconciliationHistoryEvent,
@@ -14,7 +13,6 @@ import {
 type ReconciliationAction = ReconciliationHistoryEvent['type'];
 
 type ReconciliationBlockReason =
-  | 'notBankConnected'
   | 'balanceAdjustment'
   | 'planned'
   | 'linkedTransfer'
@@ -23,23 +21,22 @@ type ReconciliationBlockReason =
   | 'tooMany'
   | 'differentAccounts';
 
-/** Client-side mirror of the backend's reconciliation validation, so the toolbar can explain a disabled action. */
+/**
+ * Client-side mirror of the backend's reconciliation validation, so the toolbar can explain a disabled
+ * action. Bank-connected and manual accounts both qualify; of the planned rows only a payment planned by
+ * iOS Automation does.
+ */
 export const getReconciliationBlockReasons = ({
   action,
   transactions,
-  accountsRecord,
 }: {
   action: ReconciliationAction;
   transactions: TransactionModel[];
-  accountsRecord: Record<string, AccountModel | undefined>;
 }): ReconciliationBlockReason[] => {
   const reasons: ReconciliationBlockReason[] = [];
 
-  if (transactions.some((tx) => !isOnBankAccount({ transaction: tx, account: accountsRecord[tx.accountId] }))) {
-    reasons.push('notBankConnected');
-  }
   if (transactions.some((tx) => tx.isLockedBalanceAdjustment)) reasons.push('balanceAdjustment');
-  if (transactions.some((tx) => tx.isPlanned)) reasons.push('planned');
+  if (transactions.some((tx) => tx.isPlanned && !isIngestPlan({ tx }))) reasons.push('planned');
   if (transactions.some((tx) => isLinkedTransfer({ tx }))) reasons.push('linkedTransfer');
   if (transactions.some((tx) => tx.refundLinked)) reasons.push('refundLinked');
 

@@ -1,3 +1,4 @@
+import type { DuplicateSuggestionTrigger } from '../ingest';
 import { RecordId } from '../record-id';
 import type { TransactionModel } from './transactions';
 
@@ -53,4 +54,32 @@ export interface KeepAsBookedBody {
 
 export interface KeepAsBookedResponse {
   updatedIds: RecordId[];
+}
+
+/**
+ * An open duplicate suggestion: two transactions the AI judge thinks record one payment. Nothing is
+ * merged; the user merges the pair through Reconciliation or dismisses it. `transactionSlots` and
+ * `candidateSlots` are the ingest sources each side holds (`tap`, `wallet-notification`,
+ * `bank:<sourceKey>:<stage>`), empty for a row entered by hand or synced.
+ */
+export interface DuplicateSuggestionItem {
+  id: RecordId;
+  accountId: RecordId;
+  /** The judge's confidence, 0.6 to 1. */
+  confidence: number;
+  reason: string | null;
+  trigger: DuplicateSuggestionTrigger;
+  createdAt: string;
+  transaction: TransactionModel;
+  candidate: TransactionModel;
+  /** The side a merge should keep: a booked bank or imported row, else the earliest ingest row. */
+  suggestedSurvivorId: RecordId;
+  transactionSlots: string[];
+  candidateSlots: string[];
+}
+
+/** The answer of dismissing a duplicate suggestion: the pair is kept as `dismissed` and never raised again. */
+export interface DismissDuplicateSuggestionResponse {
+  id: RecordId;
+  status: 'dismissed';
 }

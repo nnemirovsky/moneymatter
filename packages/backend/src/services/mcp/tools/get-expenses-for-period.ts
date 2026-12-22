@@ -11,7 +11,7 @@ export const getExpensesForPeriodTool = defineTool({
   toolset: 'core',
   access: 'read',
   description:
-    'Get total expense amount for a date range. Returns a single total number. Use this for quick "how much did I spend" queries instead of summing transactions manually.',
+    'Get total expense amount for a date range. Returns a single total number; transfers between the user\'s own accounts are not counted. Use this for quick "how much did I spend" queries instead of summing transactions manually.',
   input: {
     startDate: dateBound()
       .optional()

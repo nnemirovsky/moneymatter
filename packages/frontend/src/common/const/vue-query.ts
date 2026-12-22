@@ -315,6 +315,21 @@ export const VUE_QUERY_CACHE_KEYS = Object.freeze({
   mcpConnectedApps: ['mcp-connected-apps'] as const,
   mcpToolsets: ['mcp-toolsets'] as const,
 
+  // Ingest tokens (Accounts → iOS Automation → Devices)
+  ingestTokens: ['ingest-tokens'] as const,
+
+  // iOS Automation / payment ingest (Accounts → iOS Automation)
+  cardMappings: ['card-payment', 'card-mappings'] as const,
+  unlinkedCards: ['card-payment', 'unlinked-cards'] as const,
+  cardPaymentRequests: ['card-payment', 'requests'] as const,
+  // Deleting an unconfirmed plan is a transaction change, so the transaction prefix refreshes it.
+  unconfirmedCardPayments: [transactionChange, 'card-payment', 'unconfirmed'] as const,
+  cardPaymentAccessHeaders: ['card-payment', 'access-headers'] as const,
+  cardPaymentShortcutFile: ['card-payment', 'shortcut-file'] as const,
+  notificationSources: ['card-payment', 'notification-sources'] as const,
+  iosAutomationIcons: ['card-payment', 'ios-automation-icons'] as const,
+  cardPaymentGateStrictness: ['card-payment', 'gate-strictness'] as const,
+
   // AI settings
   aiFeaturesStatus: ['ai-settings', 'features'] as const,
   aiCustomInstructions: ['ai-settings', 'custom-instructions'] as const,
@@ -332,6 +347,7 @@ export const VUE_QUERY_CACHE_KEYS = Object.freeze({
   reconciliationStuckPending: [transactionChange, 'reconciliation-stuck-pending'] as const,
   reconciliationHistory: [transactionChange, 'reconciliation-history'] as const,
   transactionsTrash: [transactionChange, 'transactions-trash'] as const,
+  reconciliationSuggestions: [transactionChange, 'reconciliation-suggestions'] as const,
 
   // A completed import creates transactions, so the transactionChange invalidation
   // refreshes the batch list alongside everything else it creates/moves.

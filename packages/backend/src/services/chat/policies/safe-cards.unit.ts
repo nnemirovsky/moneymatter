@@ -1,7 +1,7 @@
 import type { ChatCardField, ChatProposalCard } from '@bt/shared/types';
 import { describe, expect, it } from '@jest/globals';
 
-import { isSafeForApproveAll } from './safe-cards';
+import { isIngestCardWithoutAccount, isSafeForApproveAll } from './safe-cards';
 
 let nextId = 0;
 
@@ -71,6 +71,7 @@ describe('isSafeForApproveAll', () => {
     ['a danger level with no confirmation', { danger: 'destructive' }],
     ['a confirmation with no danger', { confirmation: { mode: 'confirm' } }],
     ['an egress target', { egress: { url: 'https://rates.example.com/{code}', host: 'rates.example.com' } }],
+    ['the settings kind', { kind: 'settings', toolName: 'update_chat_settings', entity: 'userSettings' }],
     ['a stale snapshot', { stale: { reasonKey: 'chat.stale.changed' } }],
     ['a card that cannot be applied', { canApply: { ok: false, reasonKey: 'chat.cards.previewPending' } }],
     ['an uncertain field', { fields: [field({ uncertain: { reason: 'guessedFromHistory' } })] }],
@@ -86,6 +87,61 @@ describe('isSafeForApproveAll', () => {
     const card = makeCard({ safe: true, danger: 'destructive', confirmation: { mode: 'confirm' } });
 
     expect(isSafeForApproveAll({ card, cards: [card] })).toBe(false);
+  });
+
+  describe('a payment of the automation inbox', () => {
+    const payment = ({ accountId }: { accountId?: string }) =>
+      makeCard({
+        toolName: 'log_ingest_request',
+        kind: 'action',
+        entity: 'ingestRequest',
+        fields: [
+          field({ path: 'requestId', value: 'r1' }),
+          ...(accountId ? [field({ path: 'accountId', value: accountId })] : []),
+        ],
+      });
+
+    it('is not safe without a chosen account, whatever it was parked for', () => {
+      const card = payment({});
+
+      expect(isIngestCardWithoutAccount({ card })).toBe(true);
+      expect(isSafeForApproveAll({ card, cards: [card] })).toBe(false);
+    });
+
+    it('is safe once an account is chosen', () => {
+      const card = payment({ accountId: 'a1' });
+
+      expect(isIngestCardWithoutAccount({ card })).toBe(false);
+      expect(isSafeForApproveAll({ card, cards: [card] })).toBe(true);
+    });
+
+    it('is never safe as an own transfer, even with both sides chosen: they are a guess', () => {
+      const base = payment({ accountId: 'a1' });
+      const card = makeCard({
+        ...base,
+        fields: [...base.fields, field({ path: 'counterAccountId', value: 'a2' })],
+        ingestRequest: {
+          reason: 'ownTransfer',
+          counterparty: null,
+          sourceName: 'TBC',
+          amount: 699.89,
+          currencyCode: 'USD',
+          direction: 'debit',
+          cardName: null,
+          cardLastDigits: null,
+          time: null,
+          summary: null,
+          willLearn: null,
+          alsoWaiting: 0,
+          alsoSeenIn: [],
+          conversion: null,
+          counter: { accountId: 'a2', currencyCode: 'USD', amount: 699.89 },
+        },
+      });
+
+      expect(isIngestCardWithoutAccount({ card })).toBe(false);
+      expect(isSafeForApproveAll({ card, cards: [card] })).toBe(false);
+    });
   });
 
   describe('parents', () => {

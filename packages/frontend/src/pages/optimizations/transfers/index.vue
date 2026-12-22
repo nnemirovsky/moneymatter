@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { viewingDayBoundIso } from '@/js/helpers/time-zone';
 import { bulkScanTransferRecommendations, dismissTransferSuggestion, linkTransactions } from '@/api/transactions';
 import * as Dialog from '@/components/lib/ui/dialog';
 import * as Drawer from '@/components/lib/ui/drawer';
@@ -154,8 +155,8 @@ async function loadNextPage() {
 
   try {
     const data = await bulkScanTransferRecommendations({
-      from: period.value.from.toISOString(),
-      to: period.value.to.toISOString(),
+      from: viewingDayBoundIso({ date: period.value.from, edge: 'start' }),
+      to: viewingDayBoundIso({ date: period.value.to, edge: 'end' }),
       includeOutOfWallet: includeOutOfWallet.value,
       minConfidence: TRANSFER_SCORE_FILTERS[scoreFilter.value],
       offset: currentOffset.value,
@@ -204,8 +205,8 @@ async function freshScan({ withAi = aiReview.value }: { withAi?: boolean } = {})
 
   try {
     const data = await bulkScanTransferRecommendations({
-      from: period.value.from.toISOString(),
-      to: period.value.to.toISOString(),
+      from: viewingDayBoundIso({ date: period.value.from, edge: 'start' }),
+      to: viewingDayBoundIso({ date: period.value.to, edge: 'end' }),
       includeOutOfWallet: includeOutOfWallet.value,
       aiReview: withAi,
       minConfidence: TRANSFER_SCORE_FILTERS[withAi ? 'all' : scoreFilter.value],

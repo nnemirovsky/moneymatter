@@ -131,6 +131,21 @@ Keep these in mind:
 - **Use HTTPS.** Browsers only allow notifications on a secure address, so the app has to be reached through your [reverse proxy](#put-it-on-the-internet) with a certificate. `http://localhost` also works for a trial.
 - **Behind a sign-in proxy** such as Cloudflare Access, delivery bypasses the proxy: the server sends to the push services directly. Your browser fetches the service worker (`/sw.js`) and the app manifest with the proxy's cookie, so signing in to the proxy is enough and no exception rule is needed. The [reverse proxy guide](https://github.com/letehaha/moneymatter/blob/main/self-hosting/docs/reverse-proxies.md#auth-proxies-cloudflare-access-and-similar) has the details.
 
+### Reverse proxies with access control
+
+If your proxy or gateway asks people to sign in before it lets requests through (Cloudflare Access, Authelia, an OAuth proxy), the [iOS Automation shortcut](/integrations/ios-automation/) can't use that login: it runs on a phone and sends plain requests. Leave the gateway's login on the app, and give the shortcut its own way through for one path only:
+
+- **Cloudflare Access:** create a service token, then a second Access application for the path `/api/v1/ingest/` with one **Service Auth** policy that includes that token. The more specific path takes precedence over the site-wide application. Never add a bypass policy. In **Accounts**, **iOS Automation**, enter the token's **Client ID** and **Client secret** so the shortcut sends them as `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
+- **Other gateways:** allow requests to `/api/v1/ingest/` through the gateway's own check only when they carry a header you set, and keep MoneyMatter's token as the real credential.
+
+MoneyMatter still requires its own ingest token on every request to that path, so opening it at the gateway doesn't open the app.
+
+### iOS Automation settings
+
+The iOS Automation page (Accounts → iOS Automation) offers two **Add shortcut** buttons, one for each ready-made shortcut: "MoneyMatter - Log payments" (iOS 27 or later) and "MoneyMatter - Log card payment" (iOS 26 or earlier). Both are signed files that the frontend image serves, so there is nothing to configure. If an image ships without a file, the page says so and points to the [manual guide](/integrations/ios-automation/#build-the-shortcut-by-hand).
+
+Reading bank notifications with AI is limited per user to 300 AI calls a day. To change that figure, set `INGEST_AI_DAILY_LIMIT` in `.env` (`0` turns notification reading off). It is a backend variable, so restart the backend. See the [environment reference](https://github.com/letehaha/moneymatter/blob/main/self-hosting/docs/environment-reference.md).
+
 ## Update
 
 ```bash

@@ -6,19 +6,21 @@ import {
   type ChatClarificationPart,
   type ChatSendMessageResponse,
   type ChatUserPart,
+  isAiCliProvider,
 } from '@bt/shared/types';
 import { t } from '@i18n/index';
 import { ConflictError, NotFoundError, TooManyRequests, ValidationError } from '@js/errors';
 import ChatAttachments from '@models/chat-attachments.model';
 import ChatMessages from '@models/chat-messages.model';
 import { connection } from '@models/index';
+import { assertCliAiAllowed } from '@services/ai/cli/cli-access';
 import { describeMissingAiConfiguration } from '@services/ai/connection-failure';
 import { withTransaction } from '@services/common/with-transaction';
 import { randomUUID } from 'node:crypto';
 import { QueryTypes, col, fn } from 'sequelize';
 
 import { CHAT_PROMPT_VERSION } from '../prompt/system-prompt';
-import { runAiSdkChat } from '../runners/ai-sdk-runner';
+import { selectChatRunner } from '../runners/select-runner';
 import { findThreadOrThrow } from '../threads/find-thread';
 import { createThreadAiClient } from '../threads/thread-connection';
 import { notifyThreadUpdated } from '../threads/thread-events';
@@ -251,7 +253,11 @@ export async function startChatRun({
   /** Set when the message is a comment on a card: the card it is about. */
   cardComment?: { proposalId: string };
 }): Promise<ChatSendMessageResponse> {
-  await findThreadOrThrow({ userId: user.id, threadId });
+  const thread = await findThreadOrThrow({ userId: user.id, threadId });
+  // The automation inbox is MoneyMatter's own thread: no message, comment or answer ever starts a run in it.
+  if (thread.kind === 'automationInbox') {
+    throw new ConflictError({ message: t({ key: 'chat.inbox.noAssistant' }) });
+  }
   const attachments = await loadSendableAttachments({ userId: user.id, threadId, attachmentIds });
 
   const runId = randomUUID();
@@ -270,7 +276,11 @@ export async function startChatRun({
     // is taken, and the read waits for one that is still being written, so the run starts on what the thread shows.
     const aiClient = await createThreadAiClient({ userId: user.id, threadId });
     if (!aiClient) throw new ValidationError({ message: await describeMissingAiConfiguration({ userId: user.id }) });
-    const runner = runAiSdkChat;
+    // A CLI connection runs vendor binaries under the server's uid: admins of a self-hosted instance only.
+    // Runs on one CLI connection are parallel, so there is no per-connection claim; the global CLI slots
+    // are taken when the run starts.
+    if (isAiCliProvider({ provider: aiClient.provider })) await assertCliAiAllowed({ userId: user.id });
+    const runner = selectChatRunner({ provider: aiClient.provider });
 
     const { userMessageId, assistantMessageId } = await createRunMessages({
       userId: user.id,

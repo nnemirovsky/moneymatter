@@ -462,3 +462,11 @@ describe('custom currencies', () => {
     expect(prompt).toContain('BTC, USDT');
   });
 });
+
+describe('statement extraction prompt dates', () => {
+  it('asks for seconds even when the source shows none, and for numeric year-month-day', () => {
+    expect(STATEMENT_EXTRACTION_SYSTEM_PROMPT).toContain('HH:MM:SS');
+    expect(STATEMENT_EXTRACTION_SYSTEM_PROMPT).toMatch(/:00 for the seconds/);
+    expect(STATEMENT_EXTRACTION_SYSTEM_PROMPT).toMatch(/18 Oct 2026.*2026-10-18/s);
+  });
+});

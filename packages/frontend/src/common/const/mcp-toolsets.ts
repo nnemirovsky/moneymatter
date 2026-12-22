@@ -33,4 +33,5 @@ export const MCP_TOOLSET_LABELS: Record<McpToolset, { labelKey: string; descript
   },
   currencies: { labelKey: 'mcpToolsets.currencies.label', descriptionKey: 'mcpToolsets.currencies.description' },
   imports: { labelKey: 'mcpToolsets.imports.label', descriptionKey: 'mcpToolsets.imports.description' },
+  settings: { labelKey: 'mcpToolsets.settings.label', descriptionKey: 'mcpToolsets.settings.description' },
 };

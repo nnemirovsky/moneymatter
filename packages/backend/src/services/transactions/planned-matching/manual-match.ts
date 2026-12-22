@@ -96,6 +96,8 @@ export const mergeIntoManual = async ({
     matchedAt: new Date().toISOString(),
     original: {
       time: row.time.toISOString(),
+      timeZone: row.timeZone,
+      utcOffsetMinutes: row.utcOffsetMinutes,
       amount: toMoneyColumnValue({ money: row.amount }),
       transactionType: row.transactionType,
       commissionRate: toMoneyColumnValue({ money: row.commissionRate }),
@@ -133,6 +135,8 @@ interface MatchedBankRow {
   originalId: string;
   accountType: ACCOUNT_TYPES;
   time: Date;
+  timeZone: string | null;
+  utcOffsetMinutes: number | null;
   amount: Money;
   transactionType: TRANSACTION_TYPES;
   commissionRate: Money;
@@ -180,6 +184,8 @@ export const restoreMatchedRow = async ({
     originalId,
     accountType: row.accountType,
     time: row.time,
+    timeZone: row.timeZone,
+    utcOffsetMinutes: row.utcOffsetMinutes,
     amount: row.amount,
     transactionType: row.transactionType,
     commissionRate: row.commissionRate,
@@ -206,6 +212,8 @@ export const restoreMatchedRow = async ({
     accountType: ACCOUNT_TYPES.system,
     originalId: original.originalId ?? null,
     time,
+    timeZone: original.timeZone ?? null,
+    utcOffsetMinutes: original.utcOffsetMinutes ?? null,
     amount,
     transactionType: original.transactionType,
     commissionRate,

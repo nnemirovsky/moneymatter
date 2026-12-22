@@ -1,4 +1,11 @@
-import { AI_MODEL_NAME_MAX_LENGTH, ChatPageContext, ChatThreadTitleSource, RecordId } from '@bt/shared/types';
+import {
+  AI_MODEL_NAME_MAX_LENGTH,
+  AiEffort,
+  ChatPageContext,
+  ChatThreadKind,
+  ChatThreadTitleSource,
+  RecordId,
+} from '@bt/shared/types';
 import { IdColumn } from '@common/types/id-column';
 import { Table, Column, Model, ForeignKey, BelongsTo, HasMany, DataType } from 'sequelize-typescript';
 
@@ -37,11 +44,26 @@ export default class ChatThreads extends Model {
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   pinned!: boolean;
 
+  /**
+   * `automationInbox` is the thread MoneyMatter owns and fills with cards; it never runs the assistant.
+   * A user has at most one (a partial unique index), pinned for good.
+   */
+  @Column({ type: DataType.STRING(24), allowNull: false, defaultValue: 'chat' })
+  kind!: ChatThreadKind;
+
+  /** `live` on the inbox thread, null on a chat thread. */
+  @Column({ type: DataType.STRING(8), allowNull: true })
+  inboxState!: 'live' | null;
+
   @Column({ type: DataType.DATE, allowNull: false, defaultValue: DataType.NOW })
   lastMessageAt!: Date;
 
   @Column({ type: DataType.DATE, allowNull: true })
   expiresAt!: Date | null;
+
+  /** When the user last viewed the thread: a reply after it is unread. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  lastReadAt!: Date | null;
 
   /** An id in the owner's settings (`ai.connections`); null is the included server model or no choice yet. */
   @Column({ type: DataType.UUID, allowNull: true })
@@ -50,6 +72,10 @@ export default class ChatThreads extends Model {
   /** A model of the connection's provider used instead of the connection's own; null is the connection's own. */
   @Column({ type: DataType.STRING(AI_MODEL_NAME_MAX_LENGTH), allowNull: true })
   modelId!: string | null;
+
+  /** How hard the model thinks, one of the levels it accepts; null is the provider's default. */
+  @Column({ type: DataType.STRING(16), allowNull: true })
+  effort!: AiEffort | null;
 
   /** The page the conversation is about; null is none. The runs read it, and the user can remove or replace it. */
   @Column({ type: DataType.JSONB, allowNull: true })

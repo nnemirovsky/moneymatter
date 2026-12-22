@@ -7,6 +7,7 @@ import {
   dateBound,
   dateRange,
   externalUrl,
+  ianaTimeZone,
   isoCurrencyCode,
   withDateOrder,
 } from './custom-types';
@@ -303,5 +304,21 @@ describe('externalUrl', () => {
   ])('rejects $label', ({ value }) => {
     expect(schema.safeParse(value).success).toBe(false);
     expect(nullishSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('ianaTimeZone', () => {
+  const schema = ianaTimeZone();
+
+  it('accepts a zone, UTC and an alias Chrome still reports', () => {
+    expect(schema.safeParse('Asia/Tbilisi').success).toBe(true);
+    expect(schema.safeParse('UTC').success).toBe(true);
+    expect(schema.safeParse('Europe/Kiev').success).toBe(true);
+  });
+
+  it('refuses an offset, an unknown zone and an empty string', () => {
+    expect(schema.safeParse('+04:00').success).toBe(false);
+    expect(schema.safeParse('Mars/Base').success).toBe(false);
+    expect(schema.safeParse('').success).toBe(false);
   });
 });

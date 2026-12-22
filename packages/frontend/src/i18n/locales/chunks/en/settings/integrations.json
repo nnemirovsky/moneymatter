@@ -1,0 +1,420 @@
+{
+  "settings": {
+    "integrations": {
+      "ingestTokens": {
+        "title": "Devices",
+        "description": "Each iPhone or script that sends payments uses its own token. Revoke a token to cut that device off at once.",
+        "createButton": "Create token",
+        "loadError": "Could not load your tokens. Check your connection and try again.",
+        "empty": {
+          "title": "No devices yet",
+          "description": "Generate a setup code to connect an iPhone, or create a token for a script that logs card payments."
+        },
+        "fields": {
+          "scope": "Scope",
+          "lastUsed": "Last used",
+          "created": "Created",
+          "expires": "Expires"
+        },
+        "never": "Never",
+        "scopes": {
+          "transactions": "Log card payments"
+        },
+        "revoke": {
+          "button": "Revoke",
+          "buttonAria": "Revoke token {name}",
+          "title": "Revoke this token?",
+          "description": "{name} stops working at once. Any shortcut or script that uses it gets an authorization error until you give it a new token.",
+          "confirm": "Revoke token",
+          "success": "Token revoked",
+          "error": "Could not revoke the token"
+        },
+        "create": {
+          "title": "Create ingest token",
+          "description": "Name the token after what will use it, so you can tell tokens apart later.",
+          "nameLabel": "Name",
+          "namePlaceholder": "Enter a name, for example iPhone shortcut",
+          "nameRequired": "Enter a name for the token.",
+          "expiresLabel": "Expires",
+          "expiresPlaceholder": "Select when the token expires",
+          "expiry": {
+            "never": "Never",
+            "days30": "In 30 days",
+            "days90": "In 90 days",
+            "year1": "In 1 year"
+          },
+          "submit": "Create token",
+          "error": "Could not create the token"
+        },
+        "secret": {
+          "title": "Your new token",
+          "description": "Copy the token now and keep it somewhere safe.",
+          "warning": "You won't see this token again. If you lose it, revoke it and create a new one.",
+          "label": "Token",
+          "copy": "Copy token",
+          "copied": "Token copied to clipboard",
+          "done": "Done"
+        }
+      },
+      "iosAutomation": {
+        "title": "iOS Automation",
+        "description": "Log your card payments in MoneyMatter without typing anything. An iOS Shortcut sends each Apple Pay tap and, on iOS 27 or later, the notifications your banks send, and MoneyMatter files them on the account linked to the card.",
+        "manualGuide": "Prefer to build the shortcut by hand? Follow the {link}.",
+        "manualGuideLink": "manual setup guide",
+        "setup": {
+          "title": "Shortcut setup",
+          "description": "Generate a setup code, add the shortcut that matches your iPhone and paste the code when the shortcut asks for it. The code carries a new token, so nothing else needs to be typed.",
+          "revokePrevious": "Revoke the previous setup token",
+          "revokePreviousHint": "The shortcut that uses the old token stops working until you set it up again with the new code.",
+          "generate": "Generate setup code",
+          "generateError": "Could not generate the setup code",
+          "shareShortcutError": "Could not hand the shortcut to the share sheet. Try again or open this page in Safari.",
+          "shareHint": "Tap Save to Files in the share sheet, then open the file in the Files app to add the shortcut.",
+          "downloadHint": "Open the downloaded file to add the shortcut.",
+          "payments": {
+            "addShortcut": "Add shortcut — iOS 27 or later"
+          },
+          "tap": {
+            "addShortcut": "Add shortcut — iOS 26 or earlier"
+          }
+        },
+        "accessHeaders": {
+          "title": "Cloudflare Access (optional)",
+          "description": "Fill these in only if a service such as Cloudflare Access sits in front of this instance and asks for a login before it lets requests through. The shortcut then sends the service token's Client ID and Client secret as the CF-Access-Client-Id and CF-Access-Client-Secret headers, and the setup code carries them. If nothing protects your instance, leave both empty.",
+          "clientIdLabel": "Client ID",
+          "clientIdPlaceholder": "Enter the service token's Client ID",
+          "clientIdStoredPlaceholder": "Stored ({hint}). Enter a new ID to replace it",
+          "clientIdStoredNoHintPlaceholder": "Stored. Enter a new ID to replace it",
+          "clientSecretLabel": "Client secret",
+          "clientSecretPlaceholder": "Enter the service token's Client secret",
+          "clientSecretStoredPlaceholder": "Stored. Enter a new secret to replace it",
+          "stateConfigured": "Configured",
+          "stateNotSet": "Not set",
+          "bothRequired": "Enter both the Client ID and the Client secret, or leave both empty.",
+          "save": "Save headers",
+          "remove": "Remove",
+          "saved": "Cloudflare Access headers saved",
+          "removed": "Cloudflare Access headers removed",
+          "saveError": "Could not save the Cloudflare Access headers",
+          "loadError": "Could not load the Cloudflare Access headers."
+        },
+        "codeDialog": {
+          "title": "Your setup code",
+          "description": "Copy the code, tap an Add shortcut button and paste the code when the shortcut asks for it. To set up another phone, scan the QR code and copy the text it shows.",
+          "warning": "You won't see this code again. It holds a token that can add payments to your account, so don't share it. If you lose it, generate a new one.",
+          "codeLabel": "Setup code",
+          "qrLabel": "QR code of the setup code",
+          "copy": "Copy code",
+          "copied": "Copied",
+          "done": "Done",
+          "manualCopy": "Tap and hold the code to copy it."
+        },
+        "checklist": {
+          "title": "Then create the automation on your iPhone",
+          "description": "iOS does not let apps share automations, so this part is done on the phone itself.",
+          "step1": "Open Shortcuts, go to Automation, tap + and choose Transaction.",
+          "step2": "Choose your cards, select Run Immediately and tap Next.",
+          "step3": "Select the shortcut \"MoneyMatter - Log card payment\" and tap Done.",
+          "testTitle": "Test it",
+          "test": "Run the shortcut by hand from the Shortcuts app. Without a payment it sends a test request and shows a notification that confirms the connection."
+        },
+        "cardLinks": {
+          "title": "Card links",
+          "description": "Apple Wallet gives each card a name. Link that name to the account its payments should be logged on. A card in several currencies can have an account for each currency and a default for the rest. A payment from a card without a link waits until you link it. Bank notifications name the card by its last digits, so add them too.",
+          "add": "Link a card",
+          "loadError": "Could not load your card links. Check your connection and try again.",
+          "empty": {
+            "title": "No cards linked yet",
+            "description": "Link a card to the account its payments belong to. A payment from an unlinked card shows up below and waits."
+          },
+          "accountMissing": "Account no longer available",
+          "edit": "Edit",
+          "editAria": "Edit the link for {name}",
+          "delete": "Delete",
+          "deleteAria": "Delete the link for {name}",
+          "dialog": {
+            "createTitle": "Link a card",
+            "editTitle": "Edit card link",
+            "description": "Use the card name exactly as Apple Wallet shows it. Case and a trailing number such as •••• 1234 are ignored.",
+            "cardLabel": "Card name",
+            "cardLabelPlaceholder": "Enter the card name, for example TBC Visa",
+            "cardLabelRequired": "Enter the card name.",
+            "account": "Account",
+            "accountPlaceholder": "Select an account",
+            "accountRequired": "Select an account.",
+            "save": "Save",
+            "createSuccess": "Card linked",
+            "updateSuccess": "Card link updated",
+            "saveError": "Could not save the card link",
+            "addAccountTitle": "Add an account",
+            "currency": "Currency",
+            "currencyPlaceholder": "Select a currency",
+            "currencyDefault": "Default (other currencies)",
+            "currencyHint": "Payments in this currency are logged on this account.",
+            "currencyDefaultHint": "Payments in a currency without an account of its own are logged here.",
+            "lastDigits": "Last digits (optional)",
+            "lastDigitsPlaceholder": "For example 1234",
+            "lastDigitsHint": "Bank notifications name a card by its last digits, not by its Wallet name.",
+            "lastDigitsInvalid": "Enter 4 to 8 digits."
+          },
+          "deleteDialog": {
+            "title": "Delete this card link?",
+            "description": "Payments from {name} will wait for a new link instead of being logged. Payments already logged stay as they are.",
+            "confirm": "Delete link",
+            "success": "Card link deleted",
+            "error": "Could not delete the card link",
+            "descriptionCurrency": "Payments from {name} in {currency} will go to the card's default account, or wait if it has none. Payments already logged stay as they are."
+          },
+          "addAccount": "Add account",
+          "addAccountAria": "Add an account to {name}",
+          "defaultChip": "Default",
+          "noDefault": "No default account. Payments in a currency without an account of its own wait until you add one."
+        },
+        "unlinked": {
+          "released": "{count} waiting payment is being logged. | {count} waiting payments are being logged.",
+          "title": "Cards without a link",
+          "description": "These cards sent payments that are waiting for a link.",
+          "loadError": "Could not load the unlinked cards.",
+          "count": "{count} payment waiting | {count} payments waiting",
+          "link": "Link",
+          "linkAria": "Link the card {name}",
+          "offer": {
+            "title": "Log the waiting payments?",
+            "description": "{count} payment from {name} is waiting. Log it now? | {count} payments from {name} are waiting. Log them now?",
+            "confirm": "Log {count} waiting payment | Log {count} waiting payments",
+            "skip": "Not now"
+          },
+          "logged": "Logged {count} payment | Logged {count} payments",
+          "notLogged": "{count} payment could not be logged yet. Check the waiting payments below. | {count} payments could not be logged yet. Check the waiting payments below.",
+          "logError": "Could not log the waiting payments"
+        },
+        "waiting": {
+          "title": "Waiting payments",
+          "description": "Payments that reached MoneyMatter but could not be logged yet. Retry one once the cause is fixed, or dismiss it.",
+          "loadError": "Could not load the waiting payments.",
+          "empty": {
+            "title": "Nothing is waiting",
+            "description": "Every payment the shortcut sent has been logged."
+          },
+          "unknownMerchant": "No merchant",
+          "parseWith": "Parse with {connection}",
+          "parseWithAria": "Parse the payment at {name} with {connection}",
+          "unknownAmount": "No amount",
+          "unknownCard": "No card",
+          "reasons": {
+            "unknownCard": "The card is not linked to an account.",
+            "rateUnavailable": "There is no exchange rate for this payment's date.",
+            "processingFailed": "MoneyMatter could not process this payment.",
+            "interrupted": "Processing was interrupted before it finished.",
+            "emptyPayment": "iOS sent no amount or merchant for this payment. Add it by hand.",
+            "rejected": "This payment was refused as invalid.",
+            "unknownAccount": "No account matches this payment. Link the card above and retry, or pick an account in the inbox.",
+            "sourceNotApproved": "The app or sender is not approved yet. Approve it under the sources above, or mute it.",
+            "aiUnavailable": "No AI model is available to read this notification. Retry once one is set up.",
+            "aiCapReached": "The monthly AI limit is reached. Retry after it resets or once you raise it.",
+            "aiLimitReached": "The daily limit for reading notifications is reached. Retry tomorrow.",
+            "aiQuotaWait": "The AI model is out of reach right now. MoneyMatter retries automatically.",
+            "ownTransfer": "This looks like a transfer between your own accounts. Log it anyway, or settle it in the inbox.",
+            "lowConfidence": "MoneyMatter is not sure this is a payment. Log it if it is, or dismiss it.",
+            "holdReleased": "A hold and its release cancelled each other out, so nothing was logged.",
+            "unverifiedParse": "The amount MoneyMatter read is not in the notification text. Check it, then log it or dismiss it.",
+            "ignored": {
+              "declined": "Read as a declined payment, so nothing was logged.",
+              "security": "Read as a security message, such as a code, so nothing was logged.",
+              "promo": "Read as a promotion, so nothing was logged.",
+              "info": "Read as information without a payment, so nothing was logged.",
+              "other": "Not a payment, so nothing was logged.",
+              "contextRepeat": "Another notification of an order that was already added, so nothing changed.",
+              "contextNoteKept": "The payment already has your note, so nothing was added.",
+              "contextUnreadable": "The text could not be read as an order, so nothing was added.",
+              "contextExpired": "No payment came in time, so nothing was added.",
+              "contextConfirmed": "The payment was already confirmed, so nothing was changed.",
+              "exchangeNoted": "The message confirmed the currency exchange and gave it a note, so nothing else was added."
+            },
+            "parkedTwin": "The same payment was already waiting on another request, so this one joined it.",
+            "conversionLeg": "This was one side of a currency exchange that waited on another request, so this one joined it.",
+            "resolvedElsewhere": "This transfer was logged somewhere else, so this notification was settled by it."
+          },
+          "retry": "Retry",
+          "retryAria": "Retry the payment at {name}",
+          "retryLogged": "Payment logged",
+          "retryStillWaiting": "Still waiting: {summary}",
+          "retryError": "Could not retry the payment",
+          "dismiss": "Dismiss",
+          "dismissAria": "Dismiss the payment at {name}",
+          "dismissDialog": {
+            "title": "Dismiss this payment?",
+            "description": "The payment at {name} will not be logged. You can still add it by hand.",
+            "confirm": "Dismiss payment",
+            "success": "Payment dismissed",
+            "error": "Could not dismiss the payment"
+          },
+          "recent": {
+            "show": "Show recent payments",
+            "hide": "Hide recent payments",
+            "title": "Recent payments",
+            "empty": "No payments have arrived yet.",
+            "loadError": "Could not load the recent payments."
+          },
+          "statuses": {
+            "received": "Processing",
+            "logged": "Logged",
+            "parked": "Waiting",
+            "rejected": "Refused",
+            "dismissed": "Dismissed",
+            "ignored": "Ignored",
+            "held": "Waiting for its payment",
+            "enriched": "Added to a payment"
+          },
+          "kinds": {
+            "cardPayment": "Wallet tap",
+            "notification": "Notification"
+          },
+          "openInbox": "Open in the inbox",
+          "approve": "Log it",
+          "approveAria": "Log the payment at {name} anyway"
+        },
+        "unconfirmed": {
+          "title": "Not confirmed by the bank",
+          "description": "These payments were noted when you paid, but the bank has not reported a matching one for over a week. If the bank's own row is already there, delete the note.",
+          "loadError": "Could not load the unconfirmed payments.",
+          "unknownMerchant": "No merchant",
+          "delete": "Delete",
+          "deleteAria": "Delete the note for {name}",
+          "deleteDialog": {
+            "title": "Delete this note?",
+            "description": "The planned payment at {name} is removed from the account. The bank's own transaction, if it arrived, is not touched.",
+            "confirm": "Delete note"
+          }
+        },
+        "back": "Back to accounts",
+        "limitation": "The iOS 26 shortcut logs contactless taps in a shop only. Payments inside apps and on websites do not trigger the Wallet automation; on iOS 27 or later the notifications from Wallet and your bank log them too. Otherwise log them by hand or connect your bank to bring them in with the bank sync.",
+        "choice": {
+          "payments": {
+            "title": "iOS 27 or later",
+            "summary": "One shortcut with built-in triggers. It logs Apple Pay taps and online payments from Wallet, and bank notifications: app pushes, SMS and email."
+          },
+          "tap": {
+            "title": "iOS 26 or earlier",
+            "summary": "Logs Apple Pay taps in shops. It runs from a Wallet Transaction automation that you create on the phone."
+          },
+          "showInstructions": "Show instructions",
+          "hideInstructions": "Hide instructions",
+          "unavailable": "This instance does not ship the \"{name}\" shortcut. Build it by hand with the manual guide above, or ask the administrator to ship the shortcut file.",
+          "hint": "Copy the setup code first. The shortcut asks for it once, when you add it. The button saves the shortcut file; open it from the Files app to add it to Shortcuts."
+        },
+        "triggered": {
+          "title": "Then switch on the triggers on your iPhone",
+          "description": "The shortcut brings its own triggers, one for Wallet payments and one for notifications. iOS adds them switched off.",
+          "step1": "Add the shortcut: save the file, open it from the Files app and paste the setup code when it asks for it.",
+          "step2": "Open the shortcut, tap each of its two triggers (Transaction and Notification) and turn on Automation. Imported triggers arrive switched off, so nothing runs until you do. Choose Run Immediately for both.",
+          "step3": "The Notification trigger comes with Wallet and Messages already selected. Open it and add your bank apps, and your mail app if your bank writes by email.",
+          "step4": "Apple Wallet may be missing from the Notification trigger after the import. If you do not see it in the list of apps, add it by hand.",
+          "gateTitle": "What leaves your phone",
+          "gate": "Only notifications that show an amount leave your phone. The check is a built-in Match Text, so no Apple Intelligence is needed.",
+          "testTitle": "Test it",
+          "test": "Run the shortcut by hand from the Shortcuts app. It sends a test request and shows a notification that confirms the connection."
+        },
+        "gate": {
+          "title": "Amount check",
+          "description": "Before a notification leaves your phone, the shortcut checks that it shows an amount, and the server checks it again. A stricter level sends less text, a looser one catches more payments.",
+          "loadError": "Could not load the amount check.",
+          "saved": "Amount check updated",
+          "saveError": "Could not change the amount check",
+          "levels": {
+            "strict": {
+              "title": "Strict",
+              "description": "Only text with a currency code or symbol next to the number, like 43.60 GEL or $12."
+            },
+            "standard": {
+              "title": "Standard",
+              "description": "Also local currency words, with a code, symbol or word within a few characters of the number."
+            },
+            "loose": {
+              "title": "Loose",
+              "description": "Also a number with two decimals and no currency, like 43.60."
+            }
+          },
+          "looseWarning": "The loose level also lets through messages that have only a number like 12.50, such as promos and delivery notes, so more unrelated text leaves your phone.",
+          "newCodeHint": "The level is part of the shortcut. Generate a new setup code and add the shortcut again to apply it."
+        },
+        "sources": {
+          "title": "Notification sources",
+          "description": "Apps that sent notifications. Wallet and other known sources are trusted from the start, you approve the rest. Delivery and shopping apps are read as context: they add the store to the payment they belong to. Mute a source to ignore its notifications.",
+          "loadError": "Could not load the notification sources.",
+          "empty": "No sources yet. They appear after the first notification arrives.",
+          "chooseApp": {
+            "action": "Choose app",
+            "actionAria": "Choose the app of {name}",
+            "title": "Choose app",
+            "description": "Pick the App Store app this source's icon comes from. Your choice is kept, even if MoneyMatter finds another app later.",
+            "searchLabel": "App name",
+            "searchPlaceholder": "Search the App Store",
+            "storefrontLabel": "App Store country",
+            "hint": "Type at least 2 letters to search.",
+            "empty": "No apps found. Try another name or country.",
+            "searchError": "Could not search the App Store. Try again in a moment.",
+            "pickAria": "Use {name}",
+            "reset": "Reset to automatic",
+            "saved": "App saved",
+            "resetDone": "Back to the automatic app",
+            "saveError": "Could not save the app"
+          },
+          "unknownApp": "Unknown app",
+          "logTo": "Log to",
+          "released": "{count} waiting payment is being logged on this account. | {count} waiting payments are being logged on this account.",
+          "logToPlaceholder": "Ask me each time",
+          "modes": {
+            "auto": "Known",
+            "pending": "Waiting",
+            "approved": "Approved",
+            "muted": "Muted",
+            "context": "Context"
+          },
+          "approve": "Approve",
+          "approveAria": "Approve {name}",
+          "mute": "Mute",
+          "muteAria": "Mute {name}",
+          "forget": "Forget",
+          "forgetAria": "Forget {name}",
+          "saveError": "Could not update the source",
+          "forgetDialog": {
+            "title": "Forget this source?",
+            "description": "{name} counts as a new source the next time it sends a notification. Payments already logged stay as they are.",
+            "confirm": "Forget source",
+            "success": "Source forgotten",
+            "error": "Could not forget the source"
+          },
+          "useAsContext": "Use as context",
+          "useAsContextAria": "Use {name} as context",
+          "contextHint": "Its notifications add the store to the payment they belong to. They never create a payment.",
+          "addContext": {
+            "title": "Add a context source by name",
+            "description": "For an app or a sender that has not sent anything yet. For a messaging or mail app, name the sender too: the shortcut then sends only that sender’s notifications.",
+            "appLabel": "App",
+            "appPlaceholder": "Wolt, or Mail",
+            "senderLabel": "Sender (messaging and mail apps)",
+            "senderPlaceholder": "Госуслуги",
+            "submit": "Add context source",
+            "success": "Context source added",
+            "error": "Could not add the context source"
+          }
+        },
+        "pending": {
+          "title": "Sources waiting for your OK",
+          "description": "These apps or senders sent notifications that may hold payments. Approve one to have its notifications read, or mute it to delete the text held for it.",
+          "loadError": "Could not load the sources waiting for your OK.",
+          "unknownApp": "Unknown app",
+          "approve": "Approve",
+          "approveAria": "Approve {name}",
+          "mute": "Mute",
+          "muteAria": "Mute {name}",
+          "saveError": "Could not update the source",
+          "context": "Context only",
+          "contextAria": "Use {name} as context only",
+          "droppedNoAmount": "{count} notification without an amount was dropped. If this app describes your purchases, such as a delivery order, use it as context. | {count} notifications without an amount were dropped. If this app describes your purchases, such as a delivery order, use it as context."
+        }
+      }
+    }
+  }
+}

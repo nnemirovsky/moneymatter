@@ -44,7 +44,7 @@ const nonDev =
     return middleware(req, res, next);
   };
 
-const respondTooManyRequests = ({
+export const respondTooManyRequests = ({
   res,
   maxAttempts,
   retryAfterSeconds,
@@ -414,3 +414,61 @@ export const chatApprovalRateLimit = createUserRateLimit({ limit: CHAT_APPROVAL_
 
 /** Chat message limit; the budget and its reason are on `CHAT_MESSAGE_LIMIT`. */
 export const chatMessageRateLimit = createUserRateLimit({ limit: CHAT_MESSAGE_LIMIT });
+
+/**
+ * App Store search of the "Choose app" dialog (per user, 30 a minute). Each call reaches Apple's public search API,
+ * which throttles by address; enough for typing with a pause, tight enough to stop a script.
+ */
+export const appSearchRateLimit = createRateLimit({
+  windowSeconds: 60,
+  maxAttempts: 30,
+  keyGenerator: (req: Request) => {
+    const user = req.user as Users;
+    return `app-search:user:${user.id}`;
+  },
+});
+
+/**
+ * Ingest settings writes (per user, 10 per minute). Minting a token or a setup code creates a
+ * credential, so it is limited like a login-adjacent action.
+ */
+export const ingestSettingsWriteRateLimit = createRateLimit({
+  windowSeconds: 60,
+  maxAttempts: 10,
+  keyGenerator: (req: Request) => {
+    const user = req.user as Users;
+    return `ingest-settings-write:user:${user.id}`;
+  },
+});
+
+/**
+ * Ingest endpoint limit (per token, 30 requests per minute). A shortcut sends one request per
+ * payment, so this only stops a runaway client; the budget is the token's, not the IP's, because
+ * several phones can share one address.
+ */
+export const ingestTokenRateLimit = createRateLimit({
+  windowSeconds: 60,
+  maxAttempts: 30,
+  keyGenerator: (req: Request) => `ingest-token:${req.ingestToken?.id ?? req.ip}`,
+});
+
+/**
+ * `/ingest/event` limit (per token, 120 requests a minute). The shortcut forwards every notification of
+ * the apps on its trigger, and the server drops most of them after reading them, so the budget is wider
+ * than the card-payment route's; it still stops a runaway client.
+ */
+export const ingestEventRateLimit = createRateLimit({
+  windowSeconds: 60,
+  maxAttempts: 120,
+  keyGenerator: (req: Request) => `ingest-event-token:${req.ingestToken?.id ?? req.ip}`,
+});
+
+/**
+ * Sender probes of messaging and mail notifications (per token, 120 a minute), a bucket of their own: a
+ * burst of chat messages must not use up the budget of the payment notifications beside them.
+ */
+export const ingestProbeRateLimit = createRateLimit({
+  windowSeconds: 60,
+  maxAttempts: 120,
+  keyGenerator: (req: Request) => `ingest-probe-token:${req.ingestToken?.id ?? req.ip}`,
+});

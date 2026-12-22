@@ -3,6 +3,7 @@ import PayeeAliases from '@models/payee-aliases.model';
 import Payees from '@models/payees.model';
 import { findTransactions, updateTransactions } from '@models/transactions-query';
 import { enqueueLogoResolutionAfterCommit } from '@services/brand-logos';
+import { isWordAligned } from '@services/ingest/payee/merchant-core';
 import { syncLegsOfMains } from '@services/transactions/payment-legs';
 import { getUserSettings } from '@services/user-settings/get-user-settings';
 import { Op } from 'sequelize';
@@ -16,6 +17,12 @@ import { ensureAliasExists, isPayeeNameIgnored, resolveNormalizedName } from './
 interface ExtractionInput {
   userId: number;
   rawMerchantName: string | null | undefined;
+  /**
+   * Occurrences (prior unmatched rows + the current one) that promote a name to a new Payee.
+   * Overrides the user's `payeePromotionThreshold` for this call. A caller that holds a
+   * deliberate merchant field rather than a guess from a note passes 1.
+   */
+  promotionThreshold?: number;
 }
 
 interface ExtractionResult {
@@ -29,7 +36,9 @@ const PRIOR_UNMATCHED_SCAN_LIMIT = 2000;
 
 /**
  * Pulls the historical raw merchant text from a Transactions row, falling
- * through the provider-specific JSONB keys in priority order, then `note`.
+ * through the provider-specific JSONB keys in priority order, then the
+ * merchant a payment ingest recorded (`cardPayment.merchant`, the only place
+ * it keeps the merchant once a payee names it), then `note`.
  * Mirrors the `coalesce(...)` in the PRD pseudocode.
  */
 export function extractRawFromTransaction({
@@ -45,6 +54,11 @@ export function extractRawFromTransaction({
       if (typeof value === 'string' && value.trim().length > 0) {
         return value;
       }
+    }
+
+    const ingestMerchant = (externalData.cardPayment as { merchant?: unknown } | null | undefined)?.merchant;
+    if (typeof ingestMerchant === 'string' && ingestMerchant.trim().length > 0) {
+      return ingestMerchant;
     }
   }
   return note ?? '';
@@ -123,7 +137,7 @@ async function collectPriorUnmatched({
  * for `rawMerchantName` or skip the call entirely when the row is locked.
  */
 export const resolvePayeeForRawMerchant = withTransaction(
-  async ({ userId, rawMerchantName }: ExtractionInput): Promise<ExtractionResult> => {
+  async ({ userId, rawMerchantName, promotionThreshold }: ExtractionInput): Promise<ExtractionResult> => {
     const noMatch: ExtractionResult = { payeeId: null };
 
     if (!rawMerchantName) return noMatch;
@@ -153,14 +167,18 @@ export const resolvePayeeForRawMerchant = withTransaction(
       return noMatch;
     }
 
-    // Step 2: fuzzy match across the user's full Payee + alias set.
+    // Step 2: fuzzy match across the names of the user's Payees and aliases that share the
+    // merchant's words. The search alone scores a short text inside a longer word as a near hit,
+    // and a hit here writes a permanent alias.
     const userPayees = await Payees.findAll({
       where: { userId },
       include: [{ model: PayeeAliases, as: 'aliases' }],
     });
 
     if (userPayees.length > 0) {
-      const haystack = buildHaystack({ payees: userPayees });
+      const haystack = buildHaystack({ payees: userPayees }).filter((entry) =>
+        isWordAligned({ merchant: trimmed, name: entry.text }),
+      );
       const fuzzy = fuzzyFindBestMatch({ haystack, query: trimmed });
 
       if (fuzzy) {
@@ -189,10 +207,11 @@ export const resolvePayeeForRawMerchant = withTransaction(
     }
 
     // Step 3: occurrence-based promotion. Prior unmatched rows + the current tx must reach the
-    // user's `payeePromotionThreshold` → spin up a new Payee and backfill the priors.
-    const { payeePromotionThreshold = 2 } = await getUserSettings({ userId });
+    // caller's threshold, else the user's `payeePromotionThreshold` → spin up a new Payee and
+    // backfill the priors.
+    const threshold = promotionThreshold ?? (await getUserSettings({ userId })).payeePromotionThreshold ?? 2;
     const priorIds = await collectPriorUnmatched({ userId, normalizedQuery });
-    if (priorIds.length + 1 >= payeePromotionThreshold) {
+    if (priorIds.length + 1 >= threshold) {
       // Concurrent bank-sync workers can promote the same `normalizedName` at
       // once and race on `payees_user_id_normalized_name_uniq`; `insertOrAdopt`
       // keeps the shared transaction usable and lands both racers on one Payee.

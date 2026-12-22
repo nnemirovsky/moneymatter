@@ -23,6 +23,7 @@ import InputField from '@/components/fields/input-field.vue';
 import AccountSelectField from '@/components/fields/account-select-field.vue';
 import SelectField from '@/components/fields/select-field.vue';
 import TagSelectField from '@/components/fields/tag-select-field.vue';
+import TimezoneSelectField from '@/components/fields/timezone-select-field.vue';
 import TextareaField from '@/components/fields/textarea-field.vue';
 import { Button } from '@/components/lib/ui/button';
 import HintIcon from '@/components/common/hint-icon.vue';
@@ -60,6 +61,7 @@ import {
 import { useQuery } from '@tanstack/vue-query';
 import { between, helpers, maxLength, minValue, required } from '@vuelidate/validators';
 import { createReusableTemplate, useEventListener, watchOnce } from '@vueuse/core';
+import { getTransactionTimeTooltip } from '@/js/helpers/time-zone';
 import { endOfDay, format } from 'date-fns';
 import {
   AlertTriangleIcon,
@@ -270,6 +272,8 @@ const form = ref<UI_FORM_STRUCT>({
   targetAmount: null,
   category: formattedCategories.value[0] ?? null,
   time: new Date(),
+  timeZone: null,
+  utcOffsetMinutes: null,
   paymentType: defaultPaymentType.value,
   note: undefined,
   externalUrl: undefined,
@@ -1387,6 +1391,23 @@ const { shown: shownFields, chips: addFieldChips } = useFieldReveal({
   },
 });
 
+const recordedTimeZone = computed<string | null>({
+  get: () => form.value.timeZone ?? null,
+  set: (value) => {
+    form.value.timeZone = value;
+  },
+});
+
+// Shown only when the transaction's own zone reads differently from the viewing zone the time input uses.
+const recordedZoneCaption = computed(() => {
+  const { recordedLine } = getTransactionTimeTooltip({
+    time: form.value.time,
+    timeZone: form.value.timeZone,
+    utcOffsetMinutes: form.value.utcOffsetMinutes,
+  });
+  return recordedLine ? t('dialogs.manageTransaction.form.timeZoneRecorded', { zone: recordedLine }) : null;
+});
+
 const externalUrlHref = computed(() => {
   const value = form.value.externalUrl?.trim();
   return value && isHttpUrl(value) ? value : null;
@@ -1662,6 +1683,14 @@ onUnmounted(() => {
           {{ $t('dialogs.manageTransaction.form.plannedDatesUnlockedHint') }}
         </PlannedUnlockHint>
       </form-row>
+
+      <p
+        v-if="recordedZoneCaption"
+        class="text-muted-foreground -mt-1 px-1 text-xs"
+        data-testid="recorded-zone-caption"
+      >
+        {{ recordedZoneCaption }}
+      </p>
     </div>
   </DefineDateField>
 
@@ -1877,6 +1906,14 @@ onUnmounted(() => {
           :placeholder="$t('dialogs.manageTransaction.form.linkedAssetPlaceholder')"
           :disabled="isFormFieldsDisabled"
           @update:model-value="(account) => (form.linkedAssetId = account?.id ?? null)"
+        />
+      </FormRow>
+      <FormRow v-if="shownFields.timeZone" data-optional-field="timeZone">
+        <TimezoneSelectField
+          v-model="recordedTimeZone"
+          :label="$t('dialogs.manageTransaction.form.timeZoneLabel')"
+          :placeholder="$t('dialogs.manageTransaction.form.timeZonePlaceholder')"
+          :disabled="isFormFieldsDisabled"
         />
       </FormRow>
       <FormRow v-if="shownFields.excludeFromStats" data-optional-field="excludeFromStats">

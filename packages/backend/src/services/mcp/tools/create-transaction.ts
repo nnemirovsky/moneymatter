@@ -1,5 +1,7 @@
 import { TRANSACTION_TRANSFER_NATURE } from '@bt/shared/types';
-import { recordId } from '@common/lib/zod/custom-types';
+import { timeInputSchema } from '@common/lib/time-zones/resolve-time-input';
+import { resolveUserTimeInput } from '@common/lib/time-zones/resolve-user-time';
+import { ianaTimeZone, recordId } from '@common/lib/zod/custom-types';
 import {
   createTransactionBodySchema,
   createTransactionBodyShape as shape,
@@ -33,7 +35,10 @@ export const createTransactionTool = defineTool({
       ])
       .describe('Transfer type. Use not_transfer for regular income/expense'),
     categoryId: recordId().optional().describe('Category ID to assign to this transaction'),
-    time: shape.time.describe('Transaction date/time as ISO 8601 string. Defaults to now'),
+    time: timeInputSchema()
+      .optional()
+      .describe("Default now. User's local wall time, no offset (2026-10-21T16:00); Z/offset = exact instant. Not UTC"),
+    timeZone: ianaTimeZone().optional().describe('IANA zone of the wall time and row. Default: user zone'),
     note: shape.note.describe('Optional note or description for the transaction'),
     destinationAccountId: shape.destinationAccountId.describe('For transfers: destination account ID'),
     destinationAmount: shape.destinationAmount.describe(
@@ -91,17 +96,26 @@ export const createTransactionTool = defineTool({
     ),
   },
   validate: ({ args }) => {
-    const { merchantName, ...fields } = args;
+    const { merchantName, time, timeZone, ...fields } = args;
     if (fields.payeeId != null && merchantName) {
       throw new Error('"payeeId" and "merchantName" cannot be used together');
     }
     // The transfer, split and original-currency rules span fields, so they run on the REST body schema.
-    return { merchantName, body: createTransactionBodySchema.parse(fields) };
+    const body = createTransactionBodySchema.parse(fields);
+    // An emptied note (a chat card's Edit leaves "") means none.
+    return { merchantName, time, timeZone, body: { ...body, note: body.note?.trim() || undefined } };
   },
-  run: async ({ userId, args: { merchantName, body } }) => {
+  run: async ({ userId, args: { merchantName, time, timeZone, body } }) => {
+    const when = await resolveUserTimeInput({ userId, mode: 'create', value: time, timeZone });
     const params = deserializeCreateTransaction(body, userId);
 
-    const result = await createTransaction({ ...params, rawMerchantName: merchantName });
+    const result = await createTransaction({
+      ...params,
+      time: when.time,
+      timeZone: when.timeZone,
+      utcOffsetMinutes: when.utcOffsetMinutes,
+      rawMerchantName: merchantName,
+    });
     return serializeTransactionTuple(result);
   },
 });

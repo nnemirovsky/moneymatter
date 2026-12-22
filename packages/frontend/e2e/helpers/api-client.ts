@@ -175,7 +175,8 @@ export async function completeOnboarding({
   await addUserCurrencies({ request, currencyCode });
   await dismissOnboarding({ request });
   // Without a saved timezone the app seeds the device one and shows a persistent toast that blocks clicks.
-  await apiPatch({ request, path: '/api/v1/user/settings', data: { timezone: 'UTC' } });
+  // `manual` keeps the zone at UTC; otherwise the app syncs it with the browser's.
+  await apiPatch({ request, path: '/api/v1/user/settings', data: { timezone: 'UTC', timeZoneSource: 'manual' } });
 }
 
 export async function dismissOnboarding({ request }: { request: APIRequestContext }): Promise<void> {

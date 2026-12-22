@@ -87,6 +87,7 @@ describe('sensitive routes', () => {
         ROUTES_NAMES.settingsSecurityLoginMethods,
         ROUTES_NAMES.settingsAiModels,
         ROUTES_NAMES.settingsAiConnectedApps,
+        ROUTES_NAMES.accountIosAutomation,
       ]),
     );
   });

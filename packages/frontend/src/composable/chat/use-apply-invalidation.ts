@@ -12,10 +12,15 @@ interface InvalidationTarget {
 
 type InvalidationPlan = { all: true } | { all: false; prefixes: string[]; keys: Array<readonly string[]> };
 
-const { transactionChange, securityPriceChange, ventureChange, bankConnectionChange, currencies } =
+const { transactionChange, securityPriceChange, ventureChange, bankConnectionChange, currencies, notifications } =
   VUE_QUERY_GLOBAL_PREFIXES;
 
-const TRANSACTIONS: InvalidationTarget = { prefixes: [transactionChange] };
+// A change to a transaction may also have created its payee (a card, an ingest approval), which no transaction
+// query carries, so the payee lookups are refreshed along with the transactions.
+const TRANSACTIONS: InvalidationTarget = {
+  prefixes: [transactionChange],
+  keys: [VUE_QUERY_CACHE_KEYS.payeesLookup, VUE_QUERY_CACHE_KEYS.payeesList, VUE_QUERY_CACHE_KEYS.payeeById],
+};
 const PORTFOLIOS: InvalidationTarget = { prefixes: [securityPriceChange, transactionChange] };
 const VENTURE: InvalidationTarget = { prefixes: [ventureChange] };
 
@@ -77,6 +82,7 @@ const TARGETS: Partial<Record<ChatEntityKind, InvalidationTarget>> = {
   holding: PORTFOLIOS,
   investmentTransaction: PORTFOLIOS,
   portfolioTransfer: PORTFOLIOS,
+  customCurrency: { prefixes: [currencies, transactionChange] },
   userCurrency: { prefixes: [currencies, transactionChange] },
   exchangeRate: { prefixes: [currencies, transactionChange] },
   venturePlatform: VENTURE,
@@ -84,6 +90,7 @@ const TARGETS: Partial<Record<ChatEntityKind, InvalidationTarget>> = {
   ventureEvent: VENTURE,
   ventureEventLink: { prefixes: [ventureChange, transactionChange] },
   bankConnection: { prefixes: [bankConnectionChange] },
+  notification: { prefixes: [notifications] },
 };
 
 const startsWith = ({ queryKey, key }: { queryKey: readonly unknown[]; key: readonly string[] }) =>

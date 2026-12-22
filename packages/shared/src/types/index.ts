@@ -45,4 +45,5 @@ export * from './resource-lease';
 export * from './client-logs';
 export * from './sse';
 export * from './mcp';
+export * from './ingest';
 export * from './testing';

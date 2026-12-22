@@ -101,6 +101,15 @@ describe('CardField', () => {
       expect(wrapper.attributes('data-tone')).toBe('added');
     });
 
+    it('still shows an old retention of "never", which is a value and not an empty one', () => {
+      const wrapper = mountField({
+        field: buildField({ path: 'retentionDays', value: 30, before: null, display: { kind: 'text' } }),
+        tone: 'changed',
+      });
+
+      expect(wrapper.get('[data-testid="field-before"]').text()).toContain('Never deleted');
+    });
+
     it('shows the old value as plain muted text after "was", never struck through', () => {
       const wrapper = mountField({ field: { ...note, before: 'Dinner' }, tone: 'changed' });
 
@@ -222,15 +231,17 @@ describe('CardField', () => {
             { field: 'amount', operator: 'between', value: { min: 9, max: 11.5 }, currencyCode: 'USD' },
             { field: 'transactionType', operator: 'equals', value: 'expense' },
             { field: 'accountId', operator: 'equals', value: 'acc-1' },
+            { field: 'payeeId', operator: 'equals', value: 'p1' },
+            { field: 'dueDate', operator: 'within_days', value: 3 },
           ],
         },
         display: { kind: 'matchingRules' },
       }),
-      names: { 'account:acc-1': 'Main card' },
+      names: { 'account:acc-1': 'Main card', 'payee:p1': 'Streamly' },
     });
 
     expect(wrapper.get('[data-testid="field-value"]').text()).toBe(
-      'Note contains “netflix”, “nflx”; Amount from 9 to 11.5 USD; Type is Expense; Account is Main card',
+      'Note contains “netflix”, “nflx”; Amount from 9 to 11.5 USD; Type is Expense; Account is Main card; Payee is Streamly; Within 3 days of the due date',
     );
   });
 
@@ -297,6 +308,26 @@ describe('CardField', () => {
 
     expect(wrapper.find('[data-testid="field-before"]').text()).toContain('was Lunch');
     expect(wrapper.find('[data-testid="field-value"]').text()).toBe('Dinner');
+  });
+
+  it('reads a null retention as threads that are never deleted, before and after', () => {
+    const wrapper = mountField({
+      field: buildField({
+        path: 'retentionDays',
+        value: null,
+        before: 30,
+        display: { kind: 'text' },
+      }),
+    });
+
+    expect(wrapper.text()).toContain('Chat history kept (days)');
+    expect(wrapper.find('[data-testid="field-value"]').text()).toBe('Never deleted');
+    expect(wrapper.find('[data-testid="field-before"]').text()).toContain('was 30');
+    expect(
+      mountField({ field: buildField({ path: 'retentionDays', value: 7, before: null, display: { kind: 'text' } }) })
+        .find('[data-testid="field-before"]')
+        .text(),
+    ).toContain('was Never deleted');
   });
 
   it('does not show a before value when there is none', () => {
@@ -560,6 +591,45 @@ describe('CardField', () => {
 
       expect(wrapper.get('[data-testid="field-value"]').text()).toBe('Linked: Oct 5, 2026 · Cash');
       expect(wrapper.text()).not.toContain('tx-9');
+    });
+  });
+
+  describe('a notification source', () => {
+    const sourceField = buildField({
+      path: 'sourceId',
+      value: 'src-1',
+      display: { kind: 'entity', entity: { kind: 'notificationSource', id: 'src-1', label: '' } },
+    });
+
+    it('is drawn as the app icon, the app and the sender, when the card carries the source', () => {
+      const wrapper = mountField({
+        field: sourceField,
+        lookups: buildLookups({
+          names: { 'notificationSource:src-1': 'Example Notes · ExampleSender' },
+          notificationSource: {
+            appName: 'Example Notes',
+            bundleId: null,
+            sender: 'ExampleSender',
+            iconUrl: 'https://cdn.example.com/icon.jpg',
+          },
+        }),
+      });
+
+      expect(wrapper.get('[data-testid="source-label"]').text()).toBe('Example Notes: ExampleSender');
+      expect(wrapper.get('[data-testid="source-label"] img').attributes('src')).toBe(
+        'https://cdn.example.com/icon.jpg',
+      );
+      expect(wrapper.text()).not.toContain('·');
+    });
+
+    it('reads as the stored text when the card carries no source', () => {
+      const wrapper = mountField({
+        field: sourceField,
+        names: { 'notificationSource:src-1': 'Example Notes · ExampleSender' },
+      });
+
+      expect(wrapper.find('[data-testid="source-label"]').exists()).toBe(false);
+      expect(wrapper.text()).toContain('Example Notes · ExampleSender');
     });
   });
 });

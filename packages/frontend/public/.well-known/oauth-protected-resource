@@ -19,7 +19,8 @@
     "toolset:ventures",
     "toolset:loans-vehicles",
     "toolset:currencies",
-    "toolset:imports"
+    "toolset:imports",
+    "toolset:settings"
   ],
   "bearer_methods_supported": [
     "header"

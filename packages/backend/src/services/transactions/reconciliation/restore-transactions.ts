@@ -7,7 +7,7 @@ import { reconciliationRemovedWhere } from '@models/transactions-query/deletion-
 import { withTransaction } from '@services/common/with-transaction';
 import { Op } from 'sequelize';
 
-import { rejectIfAny, scheduleRevalueOfAccounts } from './helpers';
+import { reapplyBalances, rejectIfAny, scheduleRevalueOfAccounts } from './helpers';
 
 export const restoreTransactions = withTransaction(
   async ({
@@ -54,6 +54,7 @@ export const restoreTransactions = withTransaction(
       access: { creator: userId },
       balanceAdjustments: 'include',
     });
+    await reapplyBalances({ userId, rows });
     await scheduleRevalueOfAccounts({ rows });
 
     return { restoredIds: transactionIds };

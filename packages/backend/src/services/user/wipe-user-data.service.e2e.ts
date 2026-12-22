@@ -1,4 +1,5 @@
 import {
+  AI_PROVIDER,
   NOTIFICATION_TYPES,
   RESOURCE_TYPES,
   SHARE_PERMISSIONS,
@@ -26,9 +27,12 @@ import Trackers from '@models/trackers.model';
 import TransactionTemplateTags from '@models/transaction-template-tags.model';
 import Transactions from '@models/transactions.model';
 import Users from '@models/users.model';
+import { redisClient } from '@root/redis-client';
 import { BACKUP_TABLES, type BackupFileName } from '@services/backup/registry';
+import { chatBridgeTokenKey, mintChatBridgeToken } from '@services/chat/bridge/bridge-token';
 import { PNG_1X1_BYTES } from '@tests/fixtures/logo-images';
 import * as helpers from '@tests/helpers';
+import * as ingestHelpers from '@tests/helpers/ingest-tokens';
 import { randomUUID } from 'crypto';
 
 const shareTracker = async () => {
@@ -213,6 +217,27 @@ describe('User data wipe (POST /user/wipe-data)', () => {
       fn: () => helpers.listChatThreads({ raw: true }),
     });
     expect(stillThere.threads.map((item) => item.id)).toEqual([otherThread.id]);
+  }, 60_000);
+
+  it('revokes the bridge token of a chat run that is still going', async () => {
+    const userId = (await Users.findOne({ where: { username: 'test1' } }))!.id;
+    const thread = await helpers.createChatThread({ raw: true });
+    const runId = randomUUID();
+    await ChatMessages.create({
+      threadId: thread.id,
+      userId,
+      role: 'assistant',
+      status: 'streaming',
+      runId,
+      parts: [],
+      provider: 'custom',
+      modelId: 'custom/llama3.2',
+    });
+    const token = await mintChatBridgeToken({ userId, threadId: thread.id, runId, provider: AI_PROVIDER.codex });
+
+    expect((await helpers.wipeUserData()).statusCode).toBe(200);
+
+    expect(await redisClient.exists(chatBridgeTokenKey({ token }))).toBe(0);
   }, 60_000);
 
   it('wipes when PortfolioTransfers has an orphaned transactionId from a prior failed wipe', async () => {
@@ -467,5 +492,26 @@ describe('User data wipe (POST /user/wipe-data)', () => {
         resourceName: 'Groceries',
       });
     });
+  });
+
+  it('deletes the ingest request log, so parked payments cannot be read or retried afterwards', async () => {
+    const { secret } = await ingestHelpers.createTestIngestToken();
+    const parked = await ingestHelpers.postCardPayment({
+      secret,
+      body: {
+        amount: '47.00',
+        merchant: 'Cafe Heart of Lisbon',
+        card: 'Unlinked Visa',
+        idempotencyKey: `wipe-${randomUUID()}`,
+      },
+    });
+    expect(parked.status).toBe(202);
+    expect(await helpers.listCardPaymentRequests({ status: 'recent', raw: true })).toHaveLength(1);
+
+    const wipeRes = await helpers.wipeUserData({ acknowledgeSharing: false });
+    expect(wipeRes.statusCode).toBe(200);
+
+    expect(await helpers.listCardPaymentRequests({ status: 'recent', raw: true })).toHaveLength(0);
+    expect(await helpers.listCardPaymentRequests({ status: 'parked', raw: true })).toHaveLength(0);
   });
 });

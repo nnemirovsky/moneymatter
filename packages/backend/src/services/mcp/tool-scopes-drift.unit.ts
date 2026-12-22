@@ -24,6 +24,18 @@ const CONDITIONAL_DELETE_TOOLS = ['ignore_payee_name', 'revert_recurring_payment
 // and a lapsed user must be able to drop it.
 const BUDGET_PLAN_UNGATED_TOOLS = ['delete_budget_plan'];
 
+// Write tools open to a read-only or demo user (`allowReadOnly`), each because its REST route is in
+// `READ_ONLY_ROUTES` or `READ_ONLY_ROUTE_PATTERNS`. Kept by hand, so a write cannot be opened by accident.
+// `change_base_currency` is here for the first base currency only (POST /user/currencies/base); its
+// `run` asks for an editing plan before it changes an existing one.
+const READ_ONLY_ROUTE_TOOLS = [
+  'mark_notifications_read',
+  'dismiss_notification',
+  'update_user_settings',
+  'update_chat_settings',
+  'change_base_currency',
+];
+
 const namesOf = ({ filter }: { filter: (def: (typeof ALL_TOOLS)[number]) => boolean }) =>
   ALL_TOOLS.filter(filter).map((def) => def.name);
 
@@ -62,6 +74,13 @@ describe('MCP tool scopes', () => {
   // justifies it in a comment on the def.
   it('sets lock only to override its default', () => {
     expect(namesOf({ filter: (def) => def.lock !== undefined && def.lock === (def.access !== 'read') })).toEqual([]);
+  });
+
+  it('opens a write to read-only users only for the listed REST routes', () => {
+    expect(namesOf({ filter: (def) => def.allowReadOnly !== undefined }).toSorted()).toEqual(
+      READ_ONLY_ROUTE_TOOLS.toSorted(),
+    );
+    expect(namesOf({ filter: (def) => def.allowReadOnly !== undefined && def.access === 'read' })).toEqual([]);
   });
 
   it('every budget plan write tool checks the budget_plan feature, except the ungated delete', () => {

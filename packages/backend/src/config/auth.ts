@@ -213,6 +213,14 @@ export const auth = betterAuth({
       const steps: [string, () => Promise<unknown>][] = [
         ['delete sessions', () => pool.query('DELETE FROM ba_session WHERE "userId" = $1', [user.id])],
         ['revoke OAuth tokens', () => revokeUserOAuthTokens({ userId: user.id })],
+        [
+          'revoke ingest tokens',
+          () =>
+            pool.query(
+              'DELETE FROM "IngestTokens" WHERE "userId" IN (SELECT id FROM "Users" WHERE "authUserId" = $1)',
+              [user.id],
+            ),
+        ],
         // Only needs to outlive cookies minted before the reset; after expiry the default version is harmless.
         [
           'bump session cache version',

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { viewingDayBoundIso, viewingNow } from '@/js/helpers/time-zone';
 import { getCashFlow } from '@/api/stats';
 import { loadTransactions } from '@/api/transactions';
 import type { DashboardWidgetConfig } from '@/api/user-settings';
@@ -97,7 +98,7 @@ const { data: userSettings, isPending: isSettingsPending } = useUserSettings();
 const payday = computed(() => userSettings.value?.payday ?? 1);
 const isReady = computed(() => isAppInitialized.value && !isSettingsPending.value);
 
-const now = new Date();
+const now = viewingNow();
 const payMonth = computed(() => getPayMonth({ now, payday: payday.value }));
 
 const widgetConfigRef = inject<Ref<DashboardWidgetConfig> | null>('dashboard-widget-config', null);
@@ -330,17 +331,19 @@ const spikeDate = computed<string | null>(() => {
 
 const { data: spikeTransactions, error: spikeError } = useQuery({
   queryKey: computed(() => [...VUE_QUERY_CACHE_KEYS.widgetSpendingPace, 'spike', spikeDate.value]),
-  queryFn: () =>
-    loadTransactions({
-      from: new Date(`${spikeDate.value}T00:00:00`).toISOString(),
-      to: new Date(`${spikeDate.value}T23:59:59.999`).toISOString(),
+  queryFn: () => {
+    const day = new Date(`${spikeDate.value}T00:00:00`);
+    return loadTransactions({
+      from: viewingDayBoundIso({ date: day, edge: 'start' }),
+      to: viewingDayBoundIso({ date: day, edge: 'end' }),
       transactionType: TRANSACTION_TYPES.expense,
       excludeTransfer: true,
       isPlanned: false,
       sortBy: TRANSACTION_SORT_FIELD.refAmount,
       order: SORT_DIRECTIONS.desc,
       limit: SPIKE_TOP_TRANSACTIONS,
-    }),
+    });
+  },
   enabled: computed(() => !!spikeDate.value),
   staleTime: Infinity,
 });

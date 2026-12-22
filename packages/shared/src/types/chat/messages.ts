@@ -139,7 +139,7 @@ export interface ChatAnalysisPart {
   durationMs?: number;
 }
 
-/** A server-made line: step limit, tool-call or proposal cap, cancelled, interrupted. */
+/** A server-made line: step limit, tool-call or proposal cap, cancelled, interrupted, waiting for the CLI slot. */
 export interface ChatNoticePart {
   type: 'notice';
   id: string;

@@ -26,6 +26,9 @@ const hit = (overrides: Partial<ChatThreadSearchHit> = {}): ChatThreadSearchHit 
   usage: { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 },
   connectionId: null,
   modelId: null,
+  effort: null,
+  kind: 'chat',
+  badgeCount: 0,
   pageContext: null,
   pageContextNames: {},
   createdAt: '2026-03-05T10:00:00.000Z',
@@ -154,6 +157,62 @@ describe('ThreadListItem', () => {
       await again.trigger('keydown', { key: 'Enter' });
 
       expect(wrapper.emitted('rename')).toBeUndefined();
+    });
+  });
+
+  describe('badge', () => {
+    it('ends the title row with what waits in the thread', () => {
+      const wrapper = mountItem({ thread: hit({ badgeCount: 3 }) });
+
+      const badge = wrapper.find('[data-testid="thread-badge"]');
+      expect(badge.text()).toBe('3');
+      expect(badge.attributes('aria-label')).toBe('3 new or waiting items');
+      // The title and the badge share one row; the title takes what the badge leaves.
+      const row = badge.element.parentElement!;
+      expect(row.contains(wrapper.find('[data-testid="thread-title"]').element)).toBe(true);
+      expect(row.className).toContain('gap-2');
+    });
+
+    it('caps a large count at 99+', () => {
+      expect(
+        mountItem({ thread: hit({ badgeCount: 140 }) })
+          .find('[data-testid="thread-badge"]')
+          .text(),
+      ).toBe('99+');
+    });
+
+    it('shows no badge when nothing waits', () => {
+      expect(mountItem().find('[data-testid="thread-badge"]').exists()).toBe(false);
+    });
+  });
+
+  it('keeps the actions out of the row: they float over its end on hover, or sit in a menu on touch', () => {
+    const wrapper = mountItem();
+
+    const actions = wrapper.find('[data-testid="thread-actions"]');
+    expect(actions.classes()).toEqual(expect.arrayContaining(['absolute', 'opacity-0', 'pointer-coarse:hidden']));
+    expect(wrapper.find('[data-testid="thread-menu"]').classes()).toContain('pointer-coarse:inline-flex');
+  });
+
+  describe('automation inbox', () => {
+    const inbox = () => hit({ kind: 'automationInbox', title: 'Automation inbox', pinned: true });
+
+    it('carries no state label: the inbox is one permanent thread', () => {
+      expect(mountItem({ thread: inbox() }).text()).not.toMatch(/Collecting|Full|Closed/);
+    });
+
+    it('locks the pin and the delete for good', () => {
+      const wrapper = mountItem({ thread: inbox() });
+
+      expect(wrapper.find('[data-testid="thread-pin"]').attributes('disabled')).toBeDefined();
+      expect(wrapper.find('[data-testid="thread-delete"]').attributes('disabled')).toBeDefined();
+    });
+
+    it('leaves the pin and the delete of a chat thread free', () => {
+      const wrapper = mountItem({ thread: hit({ pinned: true }) });
+
+      expect(wrapper.find('[data-testid="thread-pin"]').attributes('disabled')).toBeUndefined();
+      expect(wrapper.find('[data-testid="thread-delete"]').attributes('disabled')).toBeUndefined();
     });
   });
 });

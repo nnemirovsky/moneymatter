@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ChatConversation from '@/components/chat/chat-conversation.vue';
+import { isInboxThread } from '@/components/chat/chat-inbox';
 import ChatUsageChip from '@/components/chat/chat-usage-chip.vue';
 import { Button } from '@/components/lib/ui/button';
 import { DesktopOnlyTooltip } from '@/components/lib/ui/tooltip';
@@ -27,6 +28,7 @@ const threadId = computed(() => {
 });
 
 const { thread } = useChatThread({ threadId });
+const isInbox = computed(() => isInboxThread({ thread: thread.value }));
 
 // The mobile header button opens this page with the page it was pressed on in the route.
 const context = computed(() => chatPageContextFromQuery({ query: route.query }));
@@ -36,6 +38,8 @@ const isHistoryOpen = ref(false);
 
 const expiryText = computed(() => {
   if (!thread.value) return null;
+  // The inbox never expires: its resolved items are pruned instead, so there is no date to show.
+  if (isInbox.value) return { key: 'chat.inbox.pinnedNote' };
   const { expiresAt } = thread.value;
   return expiresAt
     ? { key: 'chat.threads.expiresOn', date: format(new Date(expiresAt), 'PP') }
@@ -108,7 +112,7 @@ const onThreadDeleted = ({ id }: { id: string }) => {
           </p>
         </div>
 
-        <ChatUsageChip v-if="thread" :usage="thread.usage" />
+        <ChatUsageChip v-if="thread && !isInbox" :usage="thread.usage" />
 
         <DesktopOnlyTooltip :content="$t('chat.page.newChat')">
           <Button

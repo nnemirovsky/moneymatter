@@ -167,14 +167,15 @@ The app loads every tool you pick into each chat, so pick only what you use. The
 | **Recurring payments**   | `toolset:subscriptions`    | Recurring payments, their periods and candidates, and planned transactions.                       |
 | **Budget plans**         | `toolset:budget-plans`     | Budget plans with their groups, lines and line goals, and savings goals.                          |
 | **Trackers**             | `toolset:trackers`         | Spending trackers, their lines and suggestions.                                                   |
-| **Automations**          | `toolset:automations`      | Transaction rules, payee aliases, ignored payee names and tag reminders.                          |
-| **Review and cleanup**   | `toolset:review`           | Refund and transfer matches, duplicate cleanup and stuck pending transactions.                    |
-| **Groups and templates** | `toolset:groups-templates` | Transaction groups and transaction templates.                                                     |
+| **Automations**          | `toolset:automations`      | Transaction rules, payee aliases, ignored payee names, tag reminders and the iOS Automation inbox. |
+| **Review and cleanup**   | `toolset:review`           | Refund and transfer matches, duplicate suggestions and cleanup, and stuck pending transactions.   |
+| **Groups and templates** | `toolset:groups-templates` | Account groups, transaction groups and transaction templates.                                     |
 | **Investments**          | `toolset:investments`      | Portfolios, holdings, securities, investment transactions and portfolio transfers.                |
 | **Ventures**             | `toolset:ventures`         | Venture platforms, deals and events.                                                              |
 | **Loans and vehicles**   | `toolset:loans-vehicles`   | Loans with their payments and notes, and vehicles.                                                |
 | **Currencies**           | `toolset:currencies`       | Your currencies and exchange rates.                                                               |
 | **Imports and sharing**  | `toolset:imports`          | Import batches (list, undo), bank connections (status, unlink an account) and who you share with (read only).                               |
+| **Settings**             | `toolset:settings`         | Notifications, app settings and AI chat settings.                                                 |
 
 The [server card](https://moneymatter.app/.well-known/mcp/server-card.json) lists every tool with the set it belongs to.
 
@@ -184,7 +185,7 @@ An app connected before tool sets existed has **Core** only. To add more, [revok
 
 To change the permissions or the tools later, [revoke the app](#disconnect-an-app) and connect it again.
 
-If your account is in [read-only mode](/settings/plans-and-billing/#read-only-mode), a connected assistant can still read your data, but every change it tries is refused, whatever you approved.
+If your account is in [read-only mode](/settings/plans-and-billing/#read-only-mode), a connected assistant can still read your data, but it can't change your financial data, whatever you approved. Notifications, app settings and AI chat settings stay open, as in the app.
 
 ## What you can ask
 
@@ -195,9 +196,10 @@ With the tool sets for them, the assistant can work with:
 - categories, tags and tag reminders;
 - payees;
 - trackers, budget plans and savings goals;
-- recurring payments, [automation rules](/transactions/automations/) and transaction templates;
+- recurring payments, including paying, skipping or reverting a period and editing its note, [automation rules](/transactions/automations/) and transaction templates;
 - loans and vehicles;
 - currencies and exchange rates;
+- notifications and your app settings;
 - investments and venture deals;
 - reports, such as spending, cash flow and net worth.
 

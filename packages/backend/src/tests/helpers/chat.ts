@@ -1,4 +1,5 @@
 import {
+  type AiEffort,
   ATTACHMENT_FILENAME_HEADER,
   CHAT_DOCUMENT_PASSWORD_HEADER,
   type ChatAppliedPage,
@@ -7,6 +8,7 @@ import {
   type ChatApproveRequest,
   type ChatAttachment,
   type ChatCancelRunResponse,
+  type ChatBadgeTotal,
   type ChatDefaultConnection,
   type ChatCardActionResponse,
   type ChatEditProposalRequest,
@@ -41,12 +43,14 @@ export async function createChatThread<R extends boolean | undefined = undefined
   title,
   connectionId,
   modelId,
+  effort,
   pageContext,
   raw,
 }: {
   title?: string;
   connectionId?: string | null;
   modelId?: string | null;
+  effort?: AiEffort | null;
   pageContext?: ChatPageContext | null;
   raw?: R;
 } = {}) {
@@ -57,6 +61,7 @@ export async function createChatThread<R extends boolean | undefined = undefined
       ...(title === undefined ? {} : { title }),
       ...(connectionId === undefined ? {} : { connectionId }),
       ...(modelId === undefined ? {} : { modelId }),
+      ...(effort === undefined ? {} : { effort }),
       ...(pageContext === undefined ? {} : { pageContext }),
     },
     raw,
@@ -130,6 +135,22 @@ export async function setChatRetention<R extends boolean | undefined = undefined
   raw?: R;
 }) {
   return makeRequest<ChatSettings, R>({ method: 'put', url: '/chat/settings', payload: { retentionDays }, raw });
+}
+
+/** Sends what a test names, so it can also send nothing or a value the API must refuse. */
+export async function updateChatSettings<R extends boolean | undefined = undefined>({
+  payload,
+  raw,
+}: {
+  payload: { retentionDays?: ChatRetentionDays | number | null; inboxKeepResolved?: number };
+  raw?: R;
+}) {
+  return makeRequest<ChatSettings, R>({ method: 'put', url: '/chat/settings', payload, raw });
+}
+
+/** `GET /chat/badge`: the sum of every thread's badge. */
+export async function getChatBadgeTotal<R extends boolean | undefined = undefined>({ raw }: { raw?: R } = {}) {
+  return makeRequest<ChatBadgeTotal, R>({ method: 'get', url: '/chat/badge', raw });
 }
 
 export interface UploadChatAttachmentResult {
@@ -411,4 +432,27 @@ export async function getChatAppliedCards<R extends boolean | undefined = undefi
     url: `/chat/applied${buildQuery({ params: { cursor, limit } })}`,
     raw,
   });
+}
+
+/** The caller is looking at a thread: the assistant sends no push for it while the mark lasts. */
+export async function putChatPresence<R extends boolean | undefined = undefined>({
+  threadId,
+  raw,
+}: {
+  /** Typed wide so a test can send a body the API must refuse. */
+  threadId: unknown;
+  raw?: R;
+}) {
+  return makeRequest<void, R>({ method: 'put', url: '/chat/presence', payload: { threadId }, raw });
+}
+
+/** The caller left the thread. */
+export async function deleteChatPresence<R extends boolean | undefined = undefined>({
+  threadId,
+  raw,
+}: {
+  threadId: string;
+  raw?: R;
+}) {
+  return makeRequest<void, R>({ method: 'delete', url: `/chat/presence${buildQuery({ params: { threadId } })}`, raw });
 }

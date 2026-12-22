@@ -63,6 +63,17 @@ const routes: RouteRecordRaw[] = [
         redirect: { name: ROUTES_NAMES.accounts },
       },
       {
+        path: '/accounts/integrations/ios-automation',
+        name: ROUTES_NAMES.accountIosAutomation,
+        component: () => import('@/pages/accounts/integrations/ios-automation/ios-automation-details.vue'),
+        meta: { navSection: 'accounts', i18nChunks: ['settings/integrations'] },
+      },
+      // The page was called "Apple Pay" before it also logged bank notifications.
+      {
+        path: '/accounts/integrations/apple-pay',
+        redirect: { name: ROUTES_NAMES.accountIosAutomation },
+      },
+      {
         path: '/accounts/integrations/:connectionId',
         name: ROUTES_NAMES.accountIntegrationDetails,
         component: () => import('@/pages/accounts/integrations/details.vue'),
@@ -592,6 +603,8 @@ const routes: RouteRecordRaw[] = [
               { path: 'endpoints', redirect: { name: ROUTES_NAMES.settingsAiModels } },
             ],
           },
+          // The shortcut setup moved next to the bank connections.
+          { path: 'integrations/:pathMatch(.*)*', redirect: { name: ROUTES_NAMES.accountIosAutomation } },
           {
             path: 'security',
             name: ROUTES_NAMES.settingsSecurity,

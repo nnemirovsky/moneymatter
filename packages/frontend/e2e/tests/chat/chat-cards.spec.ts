@@ -90,13 +90,13 @@ test.describe('Chat cards', () => {
         }),
         buildCard({
           id: 'amber',
-          toolName: 'update_user_currency',
-          kind: 'update',
+          toolName: 'set_currency_rate_source',
+          kind: 'settings',
           entity: 'userCurrency',
           safe: false,
           confirmation: { mode: 'confirm' },
           egress: { url: 'https://rates.example.com/api', host: 'rates.example.com' },
-          title: { key: 'chat.cards.title.update', params: { entity: 'userCurrency' } },
+          title: { key: 'chat.cards.title.settings', params: { entity: 'userCurrency' } },
           fields: [tagField({ name: 'Rate feed' })],
         }),
       ],
@@ -347,6 +347,7 @@ test.describe('Chat cards', () => {
         cards: [
           transactionCard({ id: 'applied', note: 'Nord Coffee', status: 'applied' }),
           transactionCard({ id: 'rejected', note: 'Bakery', status: 'rejected', statusReason: 'rejectedByUser' }),
+          transactionCard({ id: 'closed', note: 'Pharmacy', status: 'rejected', statusReason: 'resolvedElsewhere' }),
           transactionCard({ id: 'failed', note: 'Taxi', status: 'failed', error: { message: 'Account is archived' } }),
           transactionCard({ id: 'pending', note: 'Cinema' }),
           transactionCard({
@@ -361,15 +362,13 @@ test.describe('Chat cards', () => {
 
     const card = ({ page, note }: { page: Page; note: string }) => cardLocator({ page, name: note });
 
-    /** Saves the whole list of cards, past the scroll of the conversation, once the account is named. */
+    /** Saves the whole list of cards once the account is named: the window grows so the conversation needs no scroll. */
     const saveCards = async ({ page, name }: { page: Page; name: string }) => {
       if (!SCREENSHOT_DIR) return;
       await expect(card({ page, note: 'Nord Coffee' })).toContainText('Main card');
-      await page
-        .getByTestId('proposal-card')
-        .first()
-        .locator('..')
-        .screenshot({ path: `${SCREENSHOT_DIR}/${name}.png` });
+      const { width } = page.viewportSize()!;
+      await page.setViewportSize({ width, height: 1800 });
+      await page.screenshot({ path: `${SCREENSHOT_DIR}/${name}.png` });
     };
 
     test('a finished card shows its header and a summary, and opens from the header', async ({ page }) => {
@@ -391,7 +390,7 @@ test.describe('Chat cards', () => {
 
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
       await expect(applied.getByTestId('card-body')).toBeVisible();
-      await expect(applied.getByTestId('card-body')).toContainText('Nord Coffee');
+      await expect(applied.getByTestId('card-target')).toContainText('Nord Coffee');
       await expect(applied.getByTestId('card-summary')).toHaveCount(0);
 
       // A button: the keyboard folds it again.
@@ -401,11 +400,14 @@ test.describe('Chat cards', () => {
       await expect(applied.getByTestId('card-body')).toHaveCount(0);
 
       // A settled card starts folded, its badge still in the header.
-      const rejected = card({ page, note: 'Bakery' });
-      await expect(rejected.getByTestId('card-fold-toggle')).toHaveAttribute('aria-expanded', 'false');
-      await expect(rejected.getByTestId('card-status')).toBeVisible();
-      await expect(rejected.getByTestId('card-status')).toHaveText('Rejected');
-
+      for (const [note, status] of [
+        ['Bakery', 'Rejected'],
+        ['Pharmacy', 'Closed'],
+      ]) {
+        await expect(card({ page, note }).getByTestId('card-fold-toggle')).toHaveAttribute('aria-expanded', 'false');
+        await expect(card({ page, note }).getByTestId('card-status')).toBeVisible();
+        await expect(card({ page, note }).getByTestId('card-status')).toHaveText(status!);
+      }
       // A card that waits for the owner, needs a refresh, or failed but can still be refreshed, edited or
       // rejected stays open with its actions in view.
       for (const note of ['Cinema', 'Books', 'Taxi']) {
@@ -433,12 +435,19 @@ test.describe('Chat cards', () => {
       await expect(badge('Cinema')).toHaveAttribute('data-variant', 'info');
       await expect(badge('Books')).toHaveText('Out of date');
       await expect(badge('Books')).toHaveAttribute('data-variant', 'warning');
+      // Settled outside the card: closed in grey, not rejected by the owner.
+      await expect(badge('Pharmacy')).toHaveText('Closed');
+      await expect(badge('Pharmacy')).toHaveAttribute('data-variant', 'neutral');
 
       // The colours the user sees: rejected reads as red as failed does, and neither as the accent.
       const colorOf = (note: string) => badge(note).evaluate((element) => getComputedStyle(element).color);
-      const [rejected, failed, waiting] = await Promise.all(['Bakery', 'Taxi', 'Cinema'].map((note) => colorOf(note)));
+      const [rejected, failed, waiting, closed] = await Promise.all(
+        ['Bakery', 'Taxi', 'Cinema', 'Pharmacy'].map((note) => colorOf(note)),
+      );
       expect(rejected).toBe(failed);
       expect(rejected).not.toBe(waiting);
+      expect(closed).not.toBe(rejected);
+      expect(closed).not.toBe(waiting);
 
       await saveCards({ page, name: 'chat-cards-desktop' });
     });

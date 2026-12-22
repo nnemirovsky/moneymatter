@@ -7,7 +7,7 @@ import type { ChatTextPolicy } from '../prompt/text-policy';
 import type { AnalysisOutput } from '../sandbox/run-sandboxed-analysis';
 import type { ChatRunLimits } from './limits';
 
-/** A JSON Schema object, as the providers receive it. */
+/** A JSON Schema object, as the providers and the bridge's `tools/list` receive it. */
 export type JsonSchema = Record<string, unknown>;
 
 /** `read` runs a catalog read, `write` proposes a card, `native` is a tool the chat itself defines. */
@@ -26,11 +26,11 @@ export interface ChatToolResult {
 
 export type ChatToolValidation = { success: true; value: unknown } | { success: false; error: Error };
 
-/** One tool as a runner offers it, independent of the transport. */
+/** One tool as a runner offers it, whatever the transport (AI SDK, MCP bridge). */
 export interface ChatToolDefinition {
   name: string;
   description: string;
-  /** The JSON Schema the provider sees. */
+  /** The JSON Schema the provider (or the bridge's `tools/list`) sees. */
   modelSchema: JsonSchema;
   kind: ChatToolKind;
   /**
@@ -62,6 +62,13 @@ export interface ChatToolkitRun {
   /** Writes one event to the run's stream. */
   emit: (event: ChatRunEvent) => void | Promise<void>;
   textPolicy: ChatTextPolicy;
+  /** Called once, when the model asks the user a question and the run must stop. */
+  onAwaitingClarification?: () => void;
+  /**
+   * Opens a `toolCall` part before each tool call and closes it with the outcome. The AI SDK runner
+   * leaves it off because it writes those parts from its own stream; the CLI bridge has no such stream.
+   */
+  announceToolCalls?: boolean;
   /** Wraps untrusted text (a tool result, an attachment) before the model sees it; identity when absent. */
   wrapUntrusted?: (params: { kind: 'toolResult' | 'attachment'; text: string }) => string;
 }

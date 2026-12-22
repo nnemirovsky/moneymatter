@@ -1,3 +1,4 @@
+import type { AiEffort } from '../ai/effort';
 import type { ChatPageContext } from './messages';
 
 /** `auto` is the user's first words, `model` the name the assistant gave, `user` a rename that nothing replaces. */
@@ -31,6 +32,18 @@ export interface ChatThread {
    * Null: the connection's own model.
    */
   modelId: string | null;
+  /** How hard the model thinks on the next run; null is the provider's default, or a model with no such setting. */
+  effort: AiEffort | null;
+  /**
+   * `automationInbox` is the thread MoneyMatter fills with cards; the assistant never runs in it. A user
+   * has at most one, pinned for good: it cannot be unpinned or deleted.
+   */
+  kind: ChatThreadKind;
+  /**
+   * What waits for the user in the thread: the replies that arrived since the user last viewed it and, in
+   * the inbox, the cards still waiting for an answer (`CHAT_BADGE_CARD_STATUSES`). Zero shows no badge.
+   */
+  badgeCount: number;
   /** The page the conversation is about, kept for the whole thread; null is none. */
   pageContext: ChatPageContext | null;
   /**
@@ -49,6 +62,8 @@ export interface ChatCreateThreadRequest {
   title?: string;
   connectionId?: string | null;
   modelId?: string | null;
+  /** An effort the chosen model accepts; omitted, an inherited connection brings its effort along. */
+  effort?: AiEffort | null;
   /** The page the conversation starts on; omitted or null is none. */
   pageContext?: ChatPageContext | null;
 }
@@ -60,6 +75,8 @@ export interface ChatUpdateThreadRequest {
   connectionId?: string | null;
   /** Switching the connection resets this to null unless the request names a model of the new one. */
   modelId?: string | null;
+  /** Switching the connection or model drops an effort the new model does not accept. */
+  effort?: AiEffort | null;
   /** Replaces the thread's page, or removes it with null. */
   pageContext?: ChatPageContext | null;
 }
@@ -68,6 +85,7 @@ export interface ChatUpdateThreadRequest {
 export interface ChatDefaultConnection {
   connectionId: string | null;
   modelId: string | null;
+  effort: AiEffort | null;
 }
 
 /** A thread found by a search: `snippet` is plain text around the matching words of a message. */
@@ -83,3 +101,24 @@ export interface ChatThreadListPage {
 
 /** Characters of a thread title. */
 export const CHAT_THREAD_TITLE_MAX_CHARS = 120;
+
+/** `chat` is a conversation with the assistant; `automationInbox` is the MoneyMatter-owned thread that collects what automations need from the user. */
+export const CHAT_THREAD_KINDS = ['chat', 'automationInbox'] as const;
+
+export type ChatThreadKind = (typeof CHAT_THREAD_KINDS)[number];
+
+/** The inbox cards a thread's badge counts: the ones the owner still has to answer or refresh. */
+export const CHAT_BADGE_CARD_STATUSES = ['pending', 'stale'] as const;
+
+/** `GET /chat/badge`: the sum of every thread's `badgeCount`, for the AI chat entry of the navigation. */
+export interface ChatBadgeTotal {
+  total: number;
+}
+
+/**
+ * Presence: a client that shows a thread (visible and focused) sends `PUT /chat/presence` every
+ * `CHAT_PRESENCE_HEARTBEAT_MS`; the server keeps it for `CHAT_PRESENCE_TTL_MS`, so a closed tab stops
+ * counting within a heartbeat or two. While a thread is present the assistant sends no push for it.
+ */
+export const CHAT_PRESENCE_HEARTBEAT_MS = 20_000;
+export const CHAT_PRESENCE_TTL_MS = 45_000;

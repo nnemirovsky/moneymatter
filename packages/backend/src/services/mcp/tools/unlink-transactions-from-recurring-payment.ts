@@ -11,7 +11,7 @@ export const unlinkTransactionsFromRecurringPaymentTool = defineTool({
   description:
     'Unlink transactions from a recurring payment without deleting them. The link record is marked as unlinked and excluded from recurring payment history.',
   input: {
-    subscriptionId: z.string().describe('UUID of the recurring payment'),
+    subscriptionId: recordId().describe('UUID of the recurring payment'),
     transactionIds: z.array(recordId()).describe('IDs of transactions to unlink from the recurring payment'),
   },
   run: ({ userId, args }) =>

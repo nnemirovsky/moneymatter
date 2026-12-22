@@ -1,3 +1,4 @@
+import { viewingTimeZone } from '@/js/helpers/time-zone';
 import { format } from 'date-fns';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -57,6 +58,14 @@ describe.each(TIMEZONES)('valuation dates in $tz', ({ tz, januaryOffset }) => {
       const time = new Date('2026-01-15T22:30:00.000Z');
 
       expect(getTransactionRowDate({ transaction: { valueDate: null, time } }).getTime()).toBe(time.getTime());
+    });
+
+    it('reads the day of a time in the viewing zone', () => {
+      viewingTimeZone.value = 'Asia/Tbilisi';
+      const transaction = { valueDate: null, time: new Date('2026-01-15T22:30:00.000Z') };
+
+      expect(day(getTransactionRowDate({ transaction }))).toBe('2026-01-16');
+      viewingTimeZone.value = 'UTC';
     });
   });
 });

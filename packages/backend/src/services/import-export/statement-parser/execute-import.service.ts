@@ -28,7 +28,9 @@ import {
   mayConfirmPlan,
 } from '@services/import-export/core/assert-import-target-sync-settled';
 import { type OpenImportBatch, withImportBatchRecord } from '@services/import-export/core/import-batch-record';
-import { anchorImportDate } from '@services/import-export/core/parse/anchor-import-date';
+import { anchorImportDateWithOffset } from '@services/import-export/core/parse/anchor-import-date';
+import { recordedZoneOfImportedRow, resolveImportZones } from '@services/import-export/core/resolve-import-zones';
+import { enqueueDuplicateScan } from '@services/ingest/dedup/duplicate-scan-queue';
 import { createTransaction } from '@services/transactions';
 import { accountHasPlannedRows } from '@services/transactions/planned-matching';
 import { v4 as uuidv4 } from 'uuid';
@@ -68,6 +70,7 @@ async function executeImportImpl({
   onProgress,
   openImportBatch,
 }: ExecuteImportParams & { openImportBatch: OpenImportBatch }): Promise<StatementImportSummary> {
+  const { anchorZone, candidateZone } = await resolveImportZones({ userId, timezone });
   const batchId = uuidv4();
   const importDetails: TransactionImportDetails = {
     batchId,
@@ -153,7 +156,10 @@ async function executeImportImpl({
         errors.push({ transactionIndex: i, code: 'INVALID_DATE', params: { date: tx.date } });
         continue;
       }
-      const txDate = anchorImportDate({ parsed: parsedDate, timezone });
+      const { instant: txDate, offsetMinutes: cellOffsetMinutes } = anchorImportDateWithOffset({
+        parsed: parsedDate,
+        timezone: anchorZone,
+      });
 
       // Validate: no future dates (with 1-day tolerance for timezone differences)
       const tomorrow = new Date();
@@ -201,6 +207,7 @@ async function executeImportImpl({
         commissionRate: Money.zero(),
         note: tx.description,
         time: txDate,
+        ...recordedZoneOfImportedRow({ instant: txDate, offsetMinutes: cellOffsetMinutes, candidateZone }),
         transactionType: tx.type === 'income' ? TRANSACTION_TYPES.income : TRANSACTION_TYPES.expense,
         accountId,
         categoryId: defaultCategoryId,
@@ -274,6 +281,15 @@ export async function executeImport(params: ExecuteImportParams): Promise<Statem
       scope: CATEGORIZATION_SCOPE.anyCategory,
       trigger: CATEGORIZATION_TRIGGER.import,
     });
+    // An imported row may record a payment an iOS Automation plan or row already holds.
+    // A failed enqueue is logged: the import has committed and must still report its result.
+    await enqueueDuplicateScan({ userId: params.userId, transactionIds: result.newTransactionIds }).catch(
+      (error: unknown) =>
+        logger.error({
+          message: 'Failed to queue the duplicate scan of imported transactions',
+          error: error instanceof Error ? error : new Error(String(error)),
+        }),
+    );
   }
 
   return result;

@@ -1,3 +1,4 @@
+import { recordId } from '@common/lib/zod/custom-types';
 import { toggleSubscriptionActive } from '@services/subscriptions';
 import { z } from 'zod';
 
@@ -10,7 +11,7 @@ export const toggleRecurringPaymentActiveTool = defineTool({
   description:
     'Activate or deactivate a recurring payment. Inactive recurring payments are excluded from upcoming payment calculations and summary totals.',
   input: {
-    id: z.string().describe('UUID of the recurring payment'),
+    id: recordId().describe('UUID of the recurring payment'),
     isActive: z.boolean().describe('True to activate the recurring payment, false to deactivate it'),
   },
   run: ({ userId, args }) => toggleSubscriptionActive({ id: args.id, userId, isActive: args.isActive }),

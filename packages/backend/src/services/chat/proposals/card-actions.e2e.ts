@@ -8,6 +8,7 @@ import * as helpers from '@tests/helpers';
 import { useSelfHostWithoutServerAiKeys } from '@tests/helpers/ai-test-env';
 import { cardFor, proposalRefsIn, proposeCards } from '@tests/helpers/chat-cards';
 import { createChatScript, failOnUnscriptedChatRequests } from '@tests/mocks/openai-compatible/chat-script';
+import { http, HttpResponse } from 'msw';
 
 useSelfHostWithoutServerAiKeys();
 failOnUnscriptedChatRequests();
@@ -296,6 +297,80 @@ describe('Chat card actions', () => {
       });
     });
 
+    it('clears the note when the edit empties it', async () => {
+      const { transaction, card } = await proposeNoteUpdate();
+
+      const edited = await helpers.editChatProposal({
+        proposalId: card.id,
+        payload: { revision: 1, args: { id: transaction.id, note: '' } },
+        raw: true,
+      });
+      const approved = await helpers.approveChatProposal({
+        proposalId: card.id,
+        payload: { revision: edited.revision },
+      });
+
+      expect(approved.statusCode).toBe(200);
+      expect((await helpers.getTransactionById({ id: transaction.id, raw: true }))!.note ?? null).toBeNull();
+    });
+
+    it('applies the note the user edited on a new transaction, and none when they emptied it', async () => {
+      const account = await helpers.createAccount({ raw: true });
+      const proposed = await proposeCards({
+        turns: [
+          {
+            toolCalls: [
+              {
+                id: 'call_a',
+                name: 'create_transaction',
+                arguments: transactionArgs({
+                  accountId: account.id,
+                  categoryId: global.DEFAULT_CATEGORY_ID,
+                  note: 'From chat',
+                }),
+              },
+              {
+                id: 'call_b',
+                name: 'create_transaction',
+                arguments: transactionArgs({
+                  accountId: account.id,
+                  categoryId: global.DEFAULT_CATEGORY_ID,
+                  amount: 7,
+                  note: 'Drop me',
+                }),
+              },
+            ],
+          },
+          { text: 'Done.' },
+        ],
+      });
+      const [first, second] = proposed.cards.filter((card) => card.toolName === 'create_transaction');
+      const argsOf = (card: ChatProposalCard) =>
+        Object.fromEntries(card.fields.map((field) => [field.path, field.value]));
+
+      for (const [card, note] of [
+        [first!, 'Breakfast'],
+        [second!, ''],
+      ] as const) {
+        const edited = await helpers.editChatProposal({
+          proposalId: card.id,
+          payload: { revision: card.revision, args: { ...argsOf(card), note } },
+          raw: true,
+        });
+        const approved = await helpers.approveChatProposal({
+          proposalId: card.id,
+          payload: { revision: edited.revision },
+        });
+        expect(approved.statusCode).toBe(200);
+      }
+
+      const notes = (await helpers.getTransactions({ raw: true }))
+        .filter((tx) => tx.accountId === account.id)
+        .map((tx) => tx.note ?? null)
+        .toSorted();
+      expect(notes).toEqual(['Breakfast', null]);
+    });
+
     it('answers 409 with the current card when the edit starts from an old revision', async () => {
       const { transaction, card } = await proposeNoteUpdate();
       await helpers.editChatProposal({
@@ -359,6 +434,52 @@ describe('Chat card actions', () => {
       expect(schema.statusCode).toBe(ERROR_CODES.ValidationError);
       expect(validator.statusCode).toBe(ERROR_CODES.ValidationError);
       expect((await helpers.getChatProposal({ proposalId: card.id, raw: true })).revision).toBe(1);
+    });
+
+    it('recomputes the confirmation an edit turns into an egress card', async () => {
+      await helpers.createCustomCurrency({ payload: { code: 'XYZ', name: 'XYZ', decimals: 6, rate: { value: 1.5 } } });
+      const { cards } = await proposeCards({
+        turns: [
+          {
+            toolCalls: [
+              { id: 'call_find', name: 'find_capabilities', arguments: { query: 'set currency rate source' } },
+            ],
+          },
+          {
+            toolCalls: [
+              { id: 'call_source', name: 'set_currency_rate_source', arguments: { code: 'XYZ', rateSource: 'manual' } },
+            ],
+          },
+          { text: 'Done.' },
+        ],
+      });
+      const card = cardFor({ cards, toolName: 'set_currency_rate_source' });
+      expect(card).toMatchObject({ confirmation: { mode: 'none' }, safe: true });
+      expect(card.egress).toBeUndefined();
+
+      const edited = await helpers.editChatProposal({
+        proposalId: card.id,
+        payload: {
+          revision: 1,
+          args: {
+            code: 'XYZ',
+            rateSource: 'http',
+            config: {
+              urlTemplate: 'https://rates.example.test/{code}?d={date}',
+              jsonPath: 'data.price',
+              quoteCurrency: global.BASE_CURRENCY_CODE,
+            },
+          },
+        },
+      });
+
+      expect(edited.statusCode).toBe(200);
+      expect(edited.body.response).toMatchObject({
+        revision: 2,
+        confirmation: { mode: 'confirm' },
+        egress: { host: 'rates.example.test' },
+        safe: false,
+      });
     });
 
     it('answers 404 to another user', async () => {
@@ -450,6 +571,10 @@ describe('Chat card actions', () => {
         payload: helpers.buildTransactionPayload({ accountId: account.id, note: 'Original' }),
         raw: true,
       });
+      await helpers.createCustomCurrency({ payload: { code: 'XYZ', name: 'XYZ', decimals: 6, rate: { value: 1.5 } } });
+      global.mswMockServer.use(
+        http.get('https://rates.example.test/price/:code', () => HttpResponse.json({ data: { price: 1.5 } })),
+      );
       const { cards, messageId } = await proposeCards({
         turns: [
           {
@@ -467,6 +592,20 @@ describe('Chat card actions', () => {
               },
               { id: 'call_delete', name: 'delete_transaction', arguments: { id: toDelete.id } },
               { id: 'call_update', name: 'update_transaction', arguments: { id: toUpdate.id, note: 'From chat' } },
+              { id: 'call_find', name: 'find_capabilities', arguments: { query: 'set currency rate source' } },
+            ],
+          },
+          {
+            toolCalls: [
+              {
+                id: 'call_egress',
+                name: 'set_currency_rate_source',
+                arguments: {
+                  code: 'XYZ',
+                  rateSource: 'http',
+                  config: { urlTemplate: 'https://rates.example.test/price/{code}?day={date}', jsonPath: 'data.price' },
+                },
+              },
             ],
           },
           { text: 'Done.' },
@@ -477,6 +616,7 @@ describe('Chat card actions', () => {
       const unsure = cardFor({ cards, toolName: 'create_tag' });
       const red = cardFor({ cards, toolName: 'delete_transaction' });
       const update = cardFor({ cards, toolName: 'update_transaction' });
+      const egress = cardFor({ cards, toolName: 'set_currency_rate_source' });
       expect(
         cards
           .filter((card) => card.safe)
@@ -501,6 +641,7 @@ describe('Chat card actions', () => {
         [update.id]: 'stale',
         [unsure.id]: 'skipped',
         [red.id]: 'skipped',
+        [egress.id]: 'skipped',
       });
       expect(response.body.response.cards.map((card) => [card.id, card.status]).toSorted()).toEqual(
         [
@@ -509,6 +650,7 @@ describe('Chat card actions', () => {
           [unsure.id, 'pending'],
           [red.id, 'pending'],
           [update.id, 'stale'],
+          [egress.id, 'pending'],
         ].toSorted(),
       );
       const categories = (await helpers.getCategoriesList()).map((item) => item.name);

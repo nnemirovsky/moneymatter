@@ -87,6 +87,8 @@ interface UpdateParams {
   externalReference?: string | null;
   location?: TransactionLocation | null;
   time?: Date;
+  /** `null` clears the recorded zone and offset; the offset is derived from a zone at the row's time. */
+  timeZone?: string | null;
   transactionType?: TRANSACTION_TYPES;
   paymentType?: PAYMENT_TYPES;
   accountId?: string;
@@ -132,6 +134,13 @@ interface UpdateTransferParams {
    * cannot set it.
    */
   skipLoanOverpayAssert?: boolean;
+  /**
+   * Set only by the ingest pipeline (a second source enriching a payment, a correction the owner
+   * approved): the row stays awaiting the owner's confirmation. Any other edit is the owner's word on
+   * the row, so it confirms the row and closes its inbox card. No Zod schema accepts it, so an HTTP
+   * client cannot set it.
+   */
+  keepIngestUnconfirmed?: boolean;
 }
 
 export type UpdateTransactionParams = UpdateParams & UpdateTransferParams;

@@ -50,6 +50,11 @@
       "active": "Активний",
       "expiringSoon": "Скоро закінчиться",
       "expired": "Закінчився"
+    },
+    "applePay": {
+      "name": "Автоматизація iOS",
+      "cardsLinked": "{count} картку прив’язано | {count} картки прив’язано | {count} карток прив’язано",
+      "waiting": "{count} очікують"
     }
   }
 }

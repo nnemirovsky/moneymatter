@@ -1,10 +1,11 @@
-import { AI_FEATURE } from '@bt/shared/types';
+import { AI_FEATURE, type AiEffort, isAiCliProvider, isAiEffortSupported } from '@bt/shared/types';
 import { t } from '@i18n/index';
 import { NotFoundError, ValidationError } from '@js/errors';
 import ChatThreads from '@models/chat-threads.model';
 import { createAIClient } from '@services/ai';
 import type { AIClientResult } from '@services/ai/ai-client-factory';
 import { resolveAIConfiguration } from '@services/ai/ai-model-resolver';
+import { assertCliAiAllowed, getCliAiAccess } from '@services/ai/cli/cli-access';
 import { withTransaction } from '@services/common/with-transaction';
 import { assertConnectionServesModel, getStoredAiSettings } from '@services/user-settings/ai-connections';
 
@@ -14,8 +15,8 @@ const getConnections = async ({ userId }: { userId: number }) =>
   (await getStoredAiSettings({ userId }))?.connections ?? [];
 
 /**
- * Throws unless the user's chat may run on `connectionId`: one of their own connections, or null for the
- * included model where one serves chat.
+ * Throws unless the user's chat may run on `connectionId`: one of their own connections (a CLI one only
+ * where CLI connections are allowed), or null for the included model where one serves chat.
  */
 export async function assertSelectableConnection({
   userId,
@@ -35,6 +36,8 @@ export async function assertSelectableConnection({
   // Another user's connection id is not in this user's settings, so it answers like a missing one.
   const connection = (await getConnections({ userId })).find((candidate) => candidate.id === connectionId);
   if (!connection) throw new NotFoundError({ message: t({ key: 'ai.connectionNotFound' }) });
+
+  if (isAiCliProvider({ provider: connection.provider })) await assertCliAiAllowed({ userId });
 }
 
 /**
@@ -60,18 +63,71 @@ export async function resolveThreadModel({
   return assertConnectionServesModel({ userId, connectionId, modelId });
 }
 
-/** A connection a new thread may inherit: it exists and is not flagged down. */
+/** The provider and model a choice runs, or null for the included model, which has no effort setting. */
+const findChoiceTarget = async ({
+  userId,
+  connectionId,
+  modelId,
+}: {
+  userId: number;
+  connectionId: string | null;
+  modelId: string | null;
+}) => {
+  if (connectionId === null) return null;
+
+  const connection = (await getConnections({ userId })).find((candidate) => candidate.id === connectionId);
+  return connection ? { provider: connection.provider, model: modelId ?? connection.model } : null;
+};
+
+/** Whether the choice's model accepts `effort`: an unknown connection or the included model accepts none. */
+export const choiceAcceptsEffort = async ({
+  userId,
+  connectionId,
+  modelId,
+  effort,
+}: {
+  userId: number;
+  connectionId: string | null;
+  modelId: string | null;
+  effort: AiEffort;
+}): Promise<boolean> => {
+  const target = await findChoiceTarget({ userId, connectionId, modelId });
+  return target !== null && isAiEffortSupported({ ...target, effort });
+};
+
+/** Checks that a thread on this connection and model may run on `effort`; null is the provider's default. */
+export async function resolveThreadEffort({
+  userId,
+  connectionId,
+  modelId,
+  effort,
+}: {
+  userId: number;
+  connectionId: string | null;
+  modelId: string | null;
+  effort: AiEffort | null;
+}): Promise<AiEffort | null> {
+  if (effort === null) return null;
+  if (!(await choiceAcceptsEffort({ userId, connectionId, modelId, effort }))) {
+    throw new ValidationError({ message: t({ key: 'chat.effortNotSupported' }) });
+  }
+  return effort;
+}
+
+/** A connection a new thread may inherit: it exists, is not flagged down and its provider may run here. */
 async function isInheritable({ userId, connectionId }: { userId: number; connectionId: string }): Promise<boolean> {
   const connection = (await getConnections({ userId })).find((candidate) => candidate.id === connectionId);
   if (!connection || connection.status === 'invalid') return false;
 
-  return true;
+  return !isAiCliProvider({ provider: connection.provider }) || (await getCliAiAccess({ userId })).allowed;
 }
 
 export interface ThreadModelChoice {
   connectionId: string | null;
   /** Null: the connection's own model. */
   modelId: string | null;
+  /** Null: the provider's default. */
+  effort: AiEffort | null;
 }
 
 /**
@@ -86,23 +142,27 @@ export async function pickDefaultThreadChoice({ userId }: { userId: number }): P
       ['lastMessageAt', 'DESC'],
       ['id', 'DESC'],
     ],
-    attributes: ['connectionId', 'modelId'],
+    attributes: ['connectionId', 'modelId', 'effort'],
   });
 
   if (latest?.connectionId && (await isInheritable({ userId, connectionId: latest.connectionId }))) {
-    return { connectionId: latest.connectionId, modelId: latest.modelId };
+    return { connectionId: latest.connectionId, modelId: latest.modelId, effort: latest.effort };
   }
 
   const resolution = await resolveAIConfiguration({ userId, feature: AI_FEATURE.chat });
 
-  return { connectionId: resolution?.kind === 'connection' ? resolution.connectionId : null, modelId: null };
+  return {
+    connectionId: resolution?.kind === 'connection' ? resolution.connectionId : null,
+    modelId: null,
+    effort: null,
+  };
 }
 
 /** The thread's connection and model, read under the row lock so a switch that is still being written is waited for. */
 const readThreadChoice = withTransaction(
   async ({ userId, threadId }: { userId: number; threadId: string }): Promise<ThreadModelChoice> => {
-    const { connectionId, modelId } = await findThreadOrThrow({ userId, threadId, lock: true });
-    return { connectionId, modelId };
+    const { connectionId, modelId, effort } = await findThreadOrThrow({ userId, threadId, lock: true });
+    return { connectionId, modelId, effort };
   },
 );
 
@@ -131,15 +191,21 @@ export async function createThreadAiClient({
     feature: AI_FEATURE.chat,
     pinnedConnectionId: pinned.connectionId,
     pinnedModelId: pinned.modelId,
+    pinnedEffort: pinned.effort,
   });
 
   if (aiClient) {
     const answering: ThreadModelChoice = {
       connectionId: aiClient.connectionId ?? null,
       modelId: aiClient.modelOverridden ? pinned.modelId : null,
+      effort: aiClient.effort ?? null,
     };
 
-    if (answering.connectionId !== stored.connectionId || answering.modelId !== stored.modelId) {
+    if (
+      answering.connectionId !== stored.connectionId ||
+      answering.modelId !== stored.modelId ||
+      answering.effort !== stored.effort
+    ) {
       await ChatThreads.update(answering, { where: { id: threadId, userId } });
     }
   }

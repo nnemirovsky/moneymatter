@@ -1,11 +1,13 @@
 import { SUPPORTED_LOCALES } from '@bt/shared/i18n/locales';
 import {
+  AI_EFFORT_LEVELS,
   AIConnectionInfo,
   AI_CUSTOM_INSTRUCTIONS_MAX_LENGTH,
   CALENDAR_LAYERS,
   AI_FEATURE,
   AI_PROVIDER,
   CATEGORY_ORDER_ROOT_KEY,
+  CHAT_INBOX_KEEP_RESOLVED,
   COLOR_THEME_BACKGROUNDS,
   COLOR_THEME_HEX_PATTERN,
   COLOR_THEME_IDS,
@@ -49,6 +51,9 @@ import {
   type SavedTransactionView,
   type SidebarSectionsConfig,
   TRANSACTION_DATE_PRESETS,
+  HOUR_CYCLES,
+  type HourCycle,
+  TIME_ZONE_SOURCES,
   TRANSACTION_OPTIONAL_FIELDS,
   TRANSACTION_SORT_FIELD,
   UNREALIZED_LOSS_ALERT_LIMITS,
@@ -87,6 +92,8 @@ const ZodAiFeatureConfigSchema = z.object({
   connectionId: z.string().nullable(),
   /** A model of the connection's provider; never set with a null `connectionId`. */
   modelId: modelField.optional(),
+  /** How hard the model thinks, one it accepts; unset is the provider's default. */
+  effort: z.enum(AI_EFFORT_LEVELS).optional(),
 });
 
 // Field constraints are shared with the create/update routes so a restored row can't be
@@ -145,6 +152,13 @@ const ZodAiSettingsSchema = z.object({
         .refine((days): days is ChatRetentionDays => CHAT_RETENTION_OPTIONS.some((option) => option === days))
         .nullable()
         .optional(),
+      /** Resolved inbox items kept, newest first; a missing value reads as `CHAT_INBOX_KEEP_RESOLVED.default`. */
+      inboxKeepResolved: z
+        .number()
+        .int()
+        .min(CHAT_INBOX_KEEP_RESOLVED.min)
+        .max(CHAT_INBOX_KEEP_RESOLVED.max)
+        .optional(),
     })
     .optional(),
 });
@@ -177,6 +191,9 @@ const ZodNotificationPreferencesSchema = z.object({
     })
     .optional(),
   invitations: z
+    .strictObject({ enabled: optionalFlag, inApp: optionalFlag, push: optionalFlag, browser: optionalFlag })
+    .optional(),
+  assistant: z
     .strictObject({ enabled: optionalFlag, inApp: optionalFlag, push: optionalFlag, browser: optionalFlag })
     .optional(),
   appUpdates: z.strictObject({ enabled: optionalFlag }).optional(),
@@ -587,6 +604,10 @@ export const ZodSettingsSchema = z.object({
   // The user's IANA zone: decides which day transactions, reminders and analytics fall on.
   // While unset, a request's valid `X-Timezone` header is used and stored (shipped iOS builds send it).
   timezone: ZodTimezoneSchema.optional(),
+  // Unset means `device`: the app keeps `timezone` equal to the device zone.
+  timeZoneSource: z.enum(TIME_ZONE_SOURCES).optional(),
+  // 24-hour or 12-hour clock; unset follows the UI language.
+  hourCycle: z.enum(HOUR_CYCLES).optional(),
 });
 
 export type SettingsSchema = z.infer<typeof ZodSettingsSchema>;
@@ -686,6 +707,9 @@ export const ZodSettingsPatchSchema = z.object({
   payday: ZodPaydaySchema.optional(),
   unrealizedLossAlerts: ZodUnrealizedLossAlertsSchema.optional(),
   timezone: ZodTimezoneSchema.optional(),
+  timeZoneSource: z.enum(TIME_ZONE_SOURCES).optional(),
+  /** `null` removes the key, which returns the clock to the language's convention. */
+  hourCycle: z.enum(HOUR_CYCLES).nullable().optional(),
 });
 
 export type SettingsPatchSchema = z.infer<typeof ZodSettingsPatchSchema>;
@@ -699,7 +723,8 @@ type DeepPartial<T> = {
       : T[K];
 };
 
-type PatchableSettings = Omit<SettingsSchema, 'onboarding' | 'ai' | 'fireHistory'> & {
+type PatchableSettings = Omit<SettingsSchema, 'onboarding' | 'ai' | 'fireHistory' | 'hourCycle'> & {
+  hourCycle?: HourCycle | null;
   ai?: Omit<NonNullable<SettingsSchema['ai']>, 'connections' | 'featureConfigs' | 'chat'>;
 };
 

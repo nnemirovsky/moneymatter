@@ -1,3 +1,4 @@
+import { recordId } from '@common/lib/zod/custom-types';
 import { deletePayee, deletePayeeAndIgnoreFuture } from '@services/payees';
 import { z } from 'zod';
 
@@ -10,7 +11,7 @@ export const deletePayeeTool = defineTool({
   description:
     'Delete a Payee. Linked transactions retain their categoryId but their payeeId is set to null. Use cautiously — this is irreversible.',
   input: {
-    id: z.string().describe('Payee id to delete.'),
+    id: recordId().describe('Payee id to delete.'),
     ignoreFuture: z
       .boolean()
       .optional()

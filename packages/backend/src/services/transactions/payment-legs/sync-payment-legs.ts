@@ -102,6 +102,8 @@ const createdLegFields = ({ main, amount }: { main: Transactions.default; amount
   categoryId: main.categoryId,
   note: main.note,
   time: main.time,
+  timeZone: main.timeZone,
+  utcOffsetMinutes: main.utcOffsetMinutes,
   location: main.location,
   externalUrl: main.externalUrl,
   externalReference: main.externalReference,

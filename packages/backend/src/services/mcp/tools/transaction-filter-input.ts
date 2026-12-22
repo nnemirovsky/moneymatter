@@ -7,6 +7,7 @@ import {
   TRANSACTION_TRANSFER_NATURE,
   TRANSACTION_TYPES,
 } from '@bt/shared/types';
+import { normalizeRangeBounds, rangeBoundInputSchema } from '@common/lib/time-zones/resolve-time-input';
 import { recordId } from '@common/lib/zod/custom-types';
 import {
   bulkTargetFields,
@@ -28,8 +29,8 @@ const idOrBlank = z.union([recordId(), z.literal(BLANK_FILTER_VALUE)]);
  * the two key sets equal.
  */
 export const transactionFilterInput = {
-  from: z.string().optional().describe('Start of the date range (ISO 8601 datetime in UTC, e.g. 2026-10-01T00:00:00Z)'),
-  to: z.string().optional().describe('End of the date range (ISO 8601 datetime in UTC). Must not precede from'),
+  from: rangeBoundInputSchema().optional().describe('Range start: date, wall time or ISO time'),
+  to: rangeBoundInputSchema().optional().describe('Range end: same; a date runs through its end'),
   transactionType: z.enum(TRANSACTION_TYPES).optional().describe('Only income, expense or transfer rows'),
   transferNatures: z
     .array(z.enum(TRANSACTION_TRANSFER_NATURE))
@@ -111,9 +112,24 @@ export const transactionFilterInput = {
   linkedAssetId: recordId().optional().describe('Only rows linked to this asset or vehicle account of yours'),
 };
 
+/**
+ * The `from` and `to` bounds as `Z` strings, which is all the REST schema reads. A tool's `run` cuts
+ * them in the user's zone first (`resolveUserRangeBounds`), which makes this pass a no-op; `validate`
+ * runs without the user's settings, so there `UTC` stands in.
+ */
+const withZBounds = ({ filters }: { filters: unknown }): unknown =>
+  filters !== null && typeof filters === 'object'
+    ? normalizeRangeBounds({
+        args: filters as { from?: unknown; to?: unknown },
+        startKey: 'from',
+        endKey: 'to',
+        zone: 'UTC',
+      })
+    : filters;
+
 /** The filters, validated by the schema the REST list and summary use and mapped for the service. */
 export function parseTransactionFilters({ filters }: { filters: unknown }) {
-  return toServiceFilters(transactionFiltersSchema.parse(filters));
+  return toServiceFilters(transactionFiltersSchema.parse(withZBounds({ filters })));
 }
 
 /**
@@ -202,7 +218,7 @@ export function parseBulkTarget({
   return toBulkTarget(
     bulkTargetSchema.parse({
       transactionIds,
-      selection: filters === undefined ? undefined : { filters, excludedIds },
+      selection: filters === undefined ? undefined : { filters: withZBounds({ filters }), excludedIds },
     }),
   );
 }

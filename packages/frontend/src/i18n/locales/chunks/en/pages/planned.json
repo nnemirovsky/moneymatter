@@ -189,12 +189,15 @@
         "maxAmount": "Max amount",
         "currencyCode": "Currency code",
         "addRule": "Add rule",
+        "dueDateDays": "Days around the due date",
+        "dueDateDescription": "The transaction must land this many days before or after a due date of the schedule (month ends count, so a 30th renews on Feb 28).",
         "fieldOptions": {
           "note": "Note",
           "amount": "Amount",
           "transactionType": "Transaction type",
           "account": "Account",
-          "payee": "Payee"
+          "payee": "Payee",
+          "dueDate": "Due date"
         },
         "transactionTypeOptions": {
           "income": "Income",
@@ -316,14 +319,20 @@
           "skip": "Skip",
           "unlinkTransaction": "Unlink transaction",
           "revert": "Revert",
-          "move": "Pay this one on another day"
+          "move": "Pay this one on another day",
+          "editNote": "Edit note"
         },
         "dialogs": {
           "revertTitle": "Revert period",
           "revertConfirm": "Revert",
           "revertDescription": "This period will be marked as unpaid again.",
           "revertDescriptionUnlinksTransaction": "The linked transaction will be detached, and this period will be marked as unpaid.",
-          "revertDescriptionDeletesTransaction": "The generated transaction will be deleted, and this period will be marked as unpaid."
+          "revertDescriptionDeletesTransaction": "The generated transaction will be deleted, and this period will be marked as unpaid.",
+          "editNoteTitle": "Edit note",
+          "editNoteDescription": "The note for the period due {date}. Leave it empty to remove the note.",
+          "noteLabel": "Note",
+          "notePlaceholder": "Add a note for this period",
+          "noteSave": "Save"
         },
         "moveDialog": {
           "title": "Move this payment",
@@ -343,7 +352,9 @@
           "revertFailed": "Failed to revert period",
           "transactionLoadFailed": "Failed to load transaction",
           "periodMoved": "Payment moved to {date}",
-          "moveFailed": "Couldn't move the payment. Try again."
+          "moveFailed": "Couldn't move the payment. Try again.",
+          "noteUpdated": "Note updated",
+          "noteUpdateFailed": "Failed to update note"
         }
       },
       "actions": {

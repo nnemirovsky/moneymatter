@@ -1,5 +1,7 @@
 import {
+  SSE_EVENT_TYPES,
   NOTIFICATION_PRIORITIES,
+  NOTIFICATION_TYPES,
   NOTIFICATION_STATUSES,
   NOTIFICATION_TYPE_CATEGORIES,
   NotificationModel,
@@ -12,12 +14,19 @@ import {
 import Notifications from '@models/notifications.model';
 import PushSubscriptions from '@models/push-subscriptions.model';
 import { runAfterCommit } from '@services/common/run-after-commit';
+import { sseManager } from '@services/common/sse';
 import { getUserSettings } from '@services/user-settings/get-user-settings';
 import { getWebPushConfig } from '@services/web-push/config';
 import { enqueueWebPush } from '@services/web-push/enqueue-web-push';
 
 import { withTransaction } from '../common/with-transaction';
 import { isApnsConfigured, sendNotificationPush } from './apns';
+
+/** Tells the user's open tabs that the bell changed, once the surrounding transaction commits. */
+const notifyNotificationsChanged = ({ userId }: { userId: number }): Promise<void> =>
+  runAfterCommit({
+    fn: () => sseManager.sendToUser({ userId, event: SSE_EVENT_TYPES.NOTIFICATIONS_CHANGED, data: {} }),
+  });
 
 interface CreateNotificationParams {
   userId: number;
@@ -67,6 +76,7 @@ export const createNotification = withTransaction(
       await Notifications.create({ userId, type, title, message, payload, priority, expiresAt })
     ).toJSON();
 
+    await notifyNotificationsChanged({ userId });
     if (push && isApnsConfigured()) {
       // `void`: a slow APNs call must not hold up the commit hook.
       await runAfterCommit({ fn: () => void sendNotificationPush({ notification: created }) });
@@ -159,6 +169,33 @@ export const markAsRead = withTransaction(async ({ id, userId }: { id: string; u
 
   return updated > 0;
 });
+
+/** Types whose payload names a chat thread; opening that thread answers them. */
+const THREAD_NOTIFICATION_TYPES: NotificationType[] = [
+  NOTIFICATION_TYPES.chatReplyReady,
+  NOTIFICATION_TYPES.chatCardsWaiting,
+  NOTIFICATION_TYPES.automationInbox,
+];
+
+/** Marks the unread assistant notifications about `threadId` as read. */
+export const markThreadNotificationsRead = withTransaction(
+  async ({ userId, threadId }: { userId: number; threadId: string }): Promise<number> => {
+    const [updated] = await Notifications.update(
+      { status: NOTIFICATION_STATUSES.read, readAt: new Date() },
+      {
+        where: {
+          userId,
+          status: NOTIFICATION_STATUSES.unread,
+          type: THREAD_NOTIFICATION_TYPES,
+          payload: { threadId },
+        },
+      },
+    );
+    if (updated > 0) await notifyNotificationsChanged({ userId });
+
+    return updated;
+  },
+);
 
 export const markAllAsRead = withTransaction(async ({ userId }: { userId: number }): Promise<number> => {
   const [updated] = await Notifications.update(

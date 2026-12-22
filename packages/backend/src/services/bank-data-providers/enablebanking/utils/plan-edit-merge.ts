@@ -45,13 +45,17 @@ type CategorizationSignal = 'manual' | 'legacy' | 'none';
 function categorizationSignal({
   side,
   defaultCategoryId,
+  machineCategoryId,
 }: {
   side: EditMergeSide;
   defaultCategoryId: string;
+  machineCategoryId?: string;
 }): CategorizationSignal {
   if (side.categorizationMeta) {
     return side.categorizationMeta.source === CATEGORIZATION_SOURCE.manual ? 'manual' : 'none';
   }
+  // A pipeline that wrote the category itself (an ingest row's history pick) leaves it unstamped.
+  if (machineCategoryId !== undefined && side.categoryId === machineCategoryId) return 'none';
   return side.categoryId !== defaultCategoryId ? 'legacy' : 'none';
 }
 
@@ -66,6 +70,21 @@ export function isSyncPaymentType({
   return paymentType === PAYMENT_TYPES.bankTransfer || paymentType === defaultPaymentType;
 }
 
+/** Is this the payment type the pipeline that wrote the row gave it, so not a user edit? */
+function isMachinePaymentType({
+  paymentType,
+  machinePaymentType,
+  defaultPaymentType,
+}: {
+  paymentType: PAYMENT_TYPES;
+  machinePaymentType: PAYMENT_TYPES | undefined;
+  defaultPaymentType: PAYMENT_TYPES | null;
+}): boolean {
+  return machinePaymentType === undefined
+    ? isSyncPaymentType({ paymentType, defaultPaymentType })
+    : paymentType === machinePaymentType;
+}
+
 export function hasManualStamp({ meta }: { meta: CategorizationMeta | null }): boolean {
   return meta?.source === CATEGORIZATION_SOURCE.manual;
 }
@@ -78,6 +97,10 @@ export function hasManualStamp({ meta }: { meta: CategorizationMeta | null }): b
  * The survivor never ends up with a weaker categorization stamp than either
  * side had: a manual stamp on the canonical is never overwritten, and a moved
  * category always arrives with a manual stamp so the next AI run leaves it alone.
+ *
+ * Bank rows are the default. A row another pipeline writes names what that pipeline wrote, so only
+ * a different value counts as a user edit: `*MachinePaymentType` (left out for a row bank sync wrote,
+ * see `isSyncPaymentType`) and `*MachineCategoryId` (the unstamped category the pipeline picked).
  */
 export function planEditMerge({
   orphan,
@@ -87,6 +110,10 @@ export function planEditMerge({
   defaultCategoryId,
   defaultPaymentType,
   now,
+  orphanMachinePaymentType,
+  canonicalMachinePaymentType,
+  orphanMachineCategoryId,
+  canonicalMachineCategoryId,
 }: {
   orphan: EditMergeSide;
   canonical: EditMergeSide;
@@ -95,6 +122,10 @@ export function planEditMerge({
   defaultCategoryId: string;
   defaultPaymentType: PAYMENT_TYPES | null;
   now: Date;
+  orphanMachinePaymentType?: PAYMENT_TYPES;
+  canonicalMachinePaymentType?: PAYMENT_TYPES;
+  orphanMachineCategoryId?: string;
+  canonicalMachineCategoryId?: string;
 }): EditMergePlan {
   const valuesToMove: EditMergeValues = {};
 
@@ -108,8 +139,16 @@ export function planEditMerge({
     if (orphanEdited) valuesToMove.note = orphanNote;
   }
 
-  const orphanCategorization = categorizationSignal({ side: orphan, defaultCategoryId });
-  const canonicalCategorization = categorizationSignal({ side: canonical, defaultCategoryId });
+  const orphanCategorization = categorizationSignal({
+    side: orphan,
+    defaultCategoryId,
+    machineCategoryId: orphanMachineCategoryId,
+  });
+  const canonicalCategorization = categorizationSignal({
+    side: canonical,
+    defaultCategoryId,
+    machineCategoryId: canonicalMachineCategoryId,
+  });
 
   if (orphan.categoryId !== canonical.categoryId) {
     if (orphanCategorization !== 'none' && canonicalCategorization !== 'none') {
@@ -136,8 +175,16 @@ export function planEditMerge({
   }
 
   if (orphan.paymentType !== canonical.paymentType) {
-    const orphanEdited = !isSyncPaymentType({ paymentType: orphan.paymentType, defaultPaymentType });
-    const canonicalEdited = !isSyncPaymentType({ paymentType: canonical.paymentType, defaultPaymentType });
+    const orphanEdited = !isMachinePaymentType({
+      paymentType: orphan.paymentType,
+      machinePaymentType: orphanMachinePaymentType,
+      defaultPaymentType,
+    });
+    const canonicalEdited = !isMachinePaymentType({
+      paymentType: canonical.paymentType,
+      machinePaymentType: canonicalMachinePaymentType,
+      defaultPaymentType,
+    });
     if (orphanEdited && canonicalEdited) return { action: 'skip', reason: 'payment_type_conflict' };
     if (orphanEdited) valuesToMove.paymentType = orphan.paymentType;
   }

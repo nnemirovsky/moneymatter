@@ -15,12 +15,20 @@ import { updateTransactions } from '@models/transactions-query';
 import * as Transactions from '@models/transactions.model';
 import { getUserDefaultCategory } from '@models/users.model';
 import { DOMAIN_EVENTS, eventBus } from '@services/common/event-bus';
-import { Op } from 'sequelize';
+import { Op, literal } from 'sequelize';
 
 import { withTransaction } from '../common/with-transaction';
 import { convertToTransfers, findConvertibleTransactions } from './bulk-transfer';
 import { buildManualCategorizationMeta } from './manual-categorization-meta';
 import { syncLegsOfMains } from './payment-legs';
+
+// Postgres computes each row's offset at the row's own instant, so one UPDATE covers a range that
+// crosses a DST switch. The zone is validated by `ianaTimeZone()` before it gets here; `escape`
+// is the second line of defence.
+const offsetAtOwnTimeLiteral = ({ zone }: { zone: string }) =>
+  literal(
+    `ROUND(EXTRACT(EPOCH FROM (("time" AT TIME ZONE ${Transactions.default.sequelize!.escape(zone)}) - ("time" AT TIME ZONE 'UTC'))) / 60)::smallint`,
+  ) as unknown as number;
 
 interface BulkUpdateParams {
   userId: number;
@@ -34,6 +42,9 @@ interface BulkUpdateParams {
   // accounts owned by the caller — shared-account rows are silently skipped to
   // match the per-owner Payee namespace.
   payeeId?: string | null;
+  // Nullable: a zone is recorded on each affected row with its offset at the row's own time,
+  // `null` clears zone and offset. `time` is never touched, so bank-synced rows qualify.
+  timeZone?: string | null;
   excludeFromStats?: boolean;
   transfer?: BulkTransferTarget;
 }
@@ -47,6 +58,7 @@ export const bulkUpdate = withTransaction(
     tagMode = 'add',
     note,
     payeeId,
+    timeZone,
     excludeFromStats,
     transfer,
   }: BulkUpdateParams): Promise<BulkUpdateTransactionsResponse> => {
@@ -55,9 +67,10 @@ export const bulkUpdate = withTransaction(
     const hasTags = tagIds !== undefined;
     const hasNote = note !== undefined;
     const hasPayee = payeeId !== undefined;
+    const hasTimeZone = timeZone !== undefined;
     const hasExcludeFromStats = excludeFromStats !== undefined;
 
-    const hasOtherFields = hasCategory || hasTags || hasNote || hasPayee || hasExcludeFromStats;
+    const hasOtherFields = hasCategory || hasTags || hasNote || hasPayee || hasTimeZone || hasExcludeFromStats;
 
     if (!hasOtherFields && !transfer) {
       throw new ValidationError({
@@ -237,6 +250,26 @@ export const bulkUpdate = withTransaction(
       );
     }
 
+    // The zone is an annotation, so it follows the caller's rows only. An own-accounts transfer
+    // carries one zone on both legs; a leg owned by another user is left to its owner.
+    if (hasTimeZone) {
+      const transferIds = transactions.flatMap((tx) => tx.transferId ?? []);
+      const oppositeLegs = transferIds.length
+        ? await Transactions.default.findAll({
+            where: { transferId: { [Op.in]: transferIds }, userId, id: { [Op.notIn]: allTransactionIds } },
+            attributes: ['id'],
+          })
+        : [];
+
+      await Transactions.updateTransactions(
+        timeZone === null
+          ? { timeZone: null, utcOffsetMinutes: null }
+          : { timeZone, utcOffsetMinutes: offsetAtOwnTimeLiteral({ zone: timeZone }) },
+        { userId, id: { [Op.in]: [...allTransactionIds, ...oppositeLegs.map((tx) => tx.id)] } },
+        { individualHooks: false },
+      );
+    }
+
     if (hasExcludeFromStats) {
       await Transactions.updateTransactions(
         { excludeFromStats },
@@ -311,7 +344,7 @@ export const bulkUpdate = withTransaction(
       updatedIds = allTransactionIds;
     } else if (hasCategory) {
       updatedIds = nonTransferIds;
-    } else if (hasPayee && !hasTags && !hasNote) {
+    } else if (hasPayee && !hasTags && !hasNote && !hasTimeZone) {
       updatedIds = ownedAccountTxIds;
     } else {
       updatedIds = allTransactionIds;

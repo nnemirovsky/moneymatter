@@ -214,6 +214,17 @@ describe('Chat cards that link transactions to a subscription', () => {
 });
 
 describe('Chat card of a subscription update', () => {
+  it('makes no card for a malformed id and tells the model, so it can correct the call', async () => {
+    const { cards, script } = await propose({
+      toolName: 'update_recurring_payment',
+      args: { id: '01a14b51-73c8-af44-bc2ce032ca30', name: 'Netflix' },
+    });
+
+    expect(cards).toEqual([]);
+    expect(lastToolResult({ script })).toContain('id:');
+    expect(lastToolResult({ script })).not.toContain('invalid input syntax');
+  });
+
   it('shows the matching rules and the tags it replaces beside the new ones', async () => {
     const tag = await helpers.createTag({ payload: { name: 'streaming', color: '#00AA00', icon: null }, raw: true });
     const rules = { rules: [{ field: 'note', operator: 'contains_any', value: ['netflix'] }] };

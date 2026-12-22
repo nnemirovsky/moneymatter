@@ -153,6 +153,65 @@
         />
       </template>
     </PlanRestricted>
+
+    <!-- iOS Automation (Apple Pay taps and bank notifications) is not a bank provider, so it sits outside the bank-provider plan gate. It works with any
+         bank, so no region filter dims it. -->
+    <div v-if="currentStep === 'select-provider'" class="mt-0.5 grid gap-0.5">
+      <UiButton
+        variant="ghost"
+        class="h-auto w-full min-w-0 justify-start gap-3 px-3 py-2.5"
+        data-testid="add-apple-pay"
+        @click="handleSelectIosAutomation"
+      >
+        <IosAutomationIcon class="size-9 shrink-0" />
+
+        <span class="min-w-0 flex-1 text-left">
+          <span class="block truncate text-sm font-medium">{{
+            t('pages.integrations.addDialog.iosAutomation.name')
+          }}</span>
+          <span class="text-muted-foreground line-clamp-2 block text-xs font-normal">
+            {{ t('pages.integrations.addDialog.iosAutomation.description') }}
+          </span>
+
+          <span class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-normal">
+            <span :class="pricingClass('free')">{{ t('pages.integrations.labels.free') }}</span>
+
+            <span class="text-muted-foreground">·</span>
+
+            <ResponsiveTooltip
+              :content="t('pages.integrations.tooltips.iosAutomation')"
+              content-class-name="max-w-xs text-wrap"
+            >
+              <span class="text-muted-foreground inline-flex items-center gap-1">
+                <span :class="difficultyDotClass('easy')" />
+                {{ t('pages.integrations.labels.easySetup') }}
+                <InfoIcon class="size-3" />
+              </span>
+            </ResponsiveTooltip>
+
+            <span class="text-muted-foreground">·</span>
+
+            <ResponsiveTooltip
+              :content="t('pages.integrations.addDialog.iosAutomation.worldwideTooltip')"
+              content-class-name="max-w-xs text-wrap"
+            >
+              <span class="text-muted-foreground inline-flex items-center gap-1" data-testid="apple-pay-worldwide">
+                <GlobeIcon class="size-3.5" />
+                {{ t('pages.integrations.regions.worldwide') }}
+              </span>
+            </ResponsiveTooltip>
+
+            <span class="text-muted-foreground">·</span>
+
+            <span class="text-muted-foreground" data-testid="apple-pay-modes">
+              {{ iosAutomationModes }}
+            </span>
+          </span>
+        </span>
+
+        <ChevronRightIcon class="text-muted-foreground size-4 shrink-0" />
+      </UiButton>
+    </div>
   </ResponsiveDialog>
 </template>
 
@@ -170,6 +229,7 @@ import {
 } from '@/common/const/bank-providers';
 import PlanRestricted from '@/components/billing/plan-restricted.vue';
 import BankProviderLogo from '@/components/common/bank-providers/bank-provider-logo.vue';
+import IosAutomationIcon from '@/components/common/ios-automation-icon.vue';
 import ResponsiveDialog from '@/components/common/responsive-dialog.vue';
 import ResponsiveTooltip from '@/components/common/responsive-tooltip.vue';
 import UiButton from '@/components/lib/ui/button/Button.vue';
@@ -179,12 +239,13 @@ import { trackAnalyticsEvent } from '@/lib/posthog';
 import { cn } from '@/lib/utils';
 import { ROUTES_NAMES } from '@/routes/constants';
 import { BANK_PROVIDER_TYPE, FEATURES } from '@bt/shared/types';
-import { ChevronRightIcon, InfoIcon } from '@lucide/vue';
+import { ChevronRightIcon, GlobeIcon, InfoIcon } from '@lucide/vue';
 import { parseISO } from 'date-fns';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
+import { IOS_AUTOMATION_MODE_LABEL_KEYS } from '../ios-automation/ios-automation';
 import { usePlaidLink } from '../use-plaid-link';
 import AkahuConnector from './akahu-connector.vue';
 import ApiKeyConnector from './api-key-connector.vue';
@@ -268,6 +329,8 @@ const providerRows = computed(() => {
   });
 });
 
+const iosAutomationModes = computed(() => IOS_AUTOMATION_MODE_LABEL_KEYS.map((key) => t(key)).join(' · '));
+
 const chipClass = (isActive: boolean) =>
   cn(
     'h-auto rounded-full px-3 py-1 text-xs font-semibold',
@@ -293,6 +356,12 @@ const handleSelectProvider = (providerType: string) => {
     event: 'bank_connection_opened',
     properties: { provider: providerType },
   });
+};
+
+/** iOS Automation has no bank to authorize: its setup, cards and devices live on one page. */
+const handleSelectIosAutomation = () => {
+  emit('update:open', false);
+  router.push({ name: ROUTES_NAMES.accountIosAutomation });
 };
 
 const handleProviderConnected = () => {

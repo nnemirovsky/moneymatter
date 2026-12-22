@@ -107,9 +107,48 @@ Generate the key pair once with `npx web-push@3.6.7 generate-vapid-keys`. Changi
 
 See [Plaid setup and Sandbox](https://docs.moneymatter.app/import/bank-connections/#plaid-for-self-hosted-moneymatter).
 
+## iOS Automation: reading notifications with AI
+
+[iOS Automation](https://docs.moneymatter.app/integrations/ios-automation/) on iOS 27
+or later sends bank notifications to the backend, which reads the ones from
+approved sources with an AI model (the **Payment notifications** feature). It
+needs no new variable beyond the AI models users already set up. One backend
+variable limits the cost:
+
+| Variable                | Effect                                                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INGEST_AI_DAILY_LIMIT` | AI calls per user per day for reading notifications, matching duplicates and suggesting a short-balance correction (default `300`). `0` turns them off. Over the limit a notification waits and says so |
+
+The counter lives in Redis and is read on every call, so a change takes effect
+on the next backend start. Wallet notifications are read in code and never use
+it. Separately, the backend stores at most 120 notifications an hour and 1000 a
+day per user, and 30 requests a minute per ingest token; those are not settings.
+Notification text is stored encrypted with the instance's `APPLICATION_JWT_SECRET`
+key and kept at most 7 days unless it became a payment (90 days).
+
+### Debugging the iOS Shortcut ingest
+
+An operator can trace what the server did with the requests of chosen ingest tokens:
+
+| Variable                 | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INGEST_DEBUG_TOKEN_IDS` | Comma-separated ingest token ids to trace. Each `/ingest/*` request from a listed token is written to `IngestDebugEvents` (time, endpoint, kind, app, sender, decision path, the answer sent to the shortcut, latency, related request, card and transaction ids). Notification text and the summary shown are stored only encrypted, with the same key as notification text. Rows are deleted after 7 days. Empty or unset is off; it is read from the process environment, so a change needs a restart or a recreated container |
+
+The token ids are the `id` column of the `IngestTokens` table (the Settings page lists tokens by name and the first characters of the secret, not by id). Example: `SELECT id, name, start FROM "IngestTokens"`.
+
 ## AI chat
 
-The in-app [Chat](https://docs.moneymatter.app/ai/chat/) needs no new environment variable: it uses the AI models users already set up in Settings → AI, and it ships in the published images.
+The in-app [Chat](https://docs.moneymatter.app/ai/chat/) needs no new environment variable: it uses the AI models users already set up in Settings → AI, and it ships in the published images. These existing variables apply to it:
+
+| Variable                     | Effect on Chat                                                                                                                                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADMIN_USERS`                | Chat on a Claude Code or Codex subscription is available to these admins only. Users with an API key or local model connection need nothing                                                                   |
+| `AI_CLI_MAX_CONCURRENT_RUNS` | Chat answers on a subscription take one of these slots, like every other subscription AI run (default `4`). A chat that finds no free slot for 2 minutes stops with "All CLI slots on this instance are busy" |
+| `IS_SELF_HOST`               | Already set to `true` by the self-host compose stack. The subscription bridge below only starts when it is `true`                                                                                             |
+
+`AI_CLI_CHAT_RUN_TIMEOUT_MS` and `AI_CLI_CHAT_SLOT_WAIT_MS` also exist, but are read only when `NODE_ENV=test`, to shorten the chat timeouts in the test suite. They do nothing in a running install, so leave them unset.
+
+**Subscription bridge (self-hosted only).** To let Claude Code or Codex use MoneyMatter's tools during a chat, the backend opens a plain-HTTP listener on `127.0.0.1` with a random port, the first time a chat on a subscription needs it. Nothing connects to it from outside the container, so it needs no published port, proxy rule, firewall rule or Cloudflare Access policy, and it can't be reached by setting `MCP_BASE_URL`. It accepts only a per-answer key that the backend creates and revokes, and the public `/mcp` address refuses that key. The CLI program is started with that key in its environment as `MM_CHAT_TOKEN`, which the backend sets for the child process itself. Don't set `MM_CHAT_TOKEN` in `.env`. On a hosted instance the listener is never started.
 
 **Sandbox.** Calculations the chat runs (QuickJS in WebAssembly, in two worker threads) have no setting. Each run is capped at 64 MB of heap growth, 2 s of compute time and 5 s in total. The pool of two workers needs about 128 MB in normal use, and up to about 640 MB at the hard ceiling, which matters only on a very small server. Worker code is in `dist/sandbox-worker.js` of the backend image.
 
@@ -155,6 +194,11 @@ the hosted one. In split-domain mode set it to the backend's own origin, the
 same value as `BETTER_AUTH_URL`: the OAuth issuer is built from
 `BETTER_AUTH_URL`, and the frontend's static discovery mirrors rewrite it to
 `MCP_BASE_URL`, so the two must agree. Leave it unset if you do not use MCP.
+
+If a gateway with access control (such as Cloudflare Access) sits in front of the
+app, give the iOS Automation shortcuts a path-scoped service credential for
+`/api/v1/ingest/` and keep the login on everything else; see
+[reverse-proxies.md](reverse-proxies.md#proxies-with-access-control).
 
 Whatever fronts the frontend container must pass these paths through to it
 unchanged, alongside `/api/`: `/mcp`, `/.well-known/oauth-authorization-server`,

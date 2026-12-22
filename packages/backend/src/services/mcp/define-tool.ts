@@ -16,6 +16,11 @@ export interface ToolDef<Shape extends z.ZodRawShape = z.ZodRawShape, Args = z.i
   access: ToolAccess;
   /** Base-currency lock check; defaults to `access !== 'read'`. */
   lock?: boolean;
+  /**
+   * Opens a write tool to a read-only or demo user, for the REST routes `enforceReadOnly` lets
+   * through; the scope is still checked. The def names the route in a comment.
+   */
+  allowReadOnly?: boolean;
   feature?: Feature;
   /** A write tool that also needs finance:delete on one path names it, e.g. 'with force'. */
   conditionalDelete?: string;
@@ -72,7 +77,9 @@ function inputSchemaOf({ def }: { def: ToolDef }): z.ZodObject | undefined {
  */
 export async function invokeDefinedTool({ def, args, extra }: { def: ToolDef; args: unknown; extra: ToolExtra }) {
   const userId = getUserId({ extra });
-  if (def.access !== 'read') requireScope({ extra, scope: `finance:${def.access}` });
+  if (def.access !== 'read') {
+    requireScope({ extra, scope: `finance:${def.access}`, allowReadOnly: def.allowReadOnly });
+  }
   if (def.feature) await requireFeature({ userId, feature: def.feature });
   if (def.lock ?? def.access !== 'read') await assertBaseCurrencyUnlocked({ userId });
   trackMcpToolUsed({ userId, tool: def.name, clientId: extra.authInfo?.clientId });

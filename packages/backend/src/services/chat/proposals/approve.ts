@@ -313,7 +313,10 @@ export async function approveProposal({
     });
   }
 
-  if (attempt.kind === 'applied') notifyThreadUpdated({ userId: user.id, threadId: target.threadId });
+  if (attempt.kind === 'applied') {
+    // The thread's badge counts its waiting cards: the user's other tabs refresh it.
+    notifyThreadUpdated({ userId: user.id, threadId: target.threadId });
+  }
   return toResponse({
     cards: await loadCards({ userId: user.id, ids: [proposalId, ...attempt.chainIds] }),
     targetId: proposalId,

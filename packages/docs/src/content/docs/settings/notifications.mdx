@@ -47,6 +47,7 @@ When your account is [read-only](/settings/plans-and-billing/#read-only-mode), y
 | Watchlist alert | A security on a [watchlist](/investments/watchlist/#price-alerts) closed above or below your price, or moved more than your limit in a day, for example "AAPL closed below 180 USD". | The portfolio's watchlist |
 | Unrealized loss alert | One or more holdings fell past your [loss alert](#unrealized-loss-alerts) thresholds, for example "2 holdings crossed your loss alert", with each holding's loss. | The portfolio, or **Investments** when the holdings are in several portfolios |
 | Sharing and household | Someone shared an account or tracker with you, invited you to their household, or changed or ended your access. On your side, someone accepted, declined or left something you shared, an invitation expired, or its email couldn't be delivered. See [who is notified](/settings/household-and-sharing/#notifications). | An invitation opens the dialog to accept or decline it. Household notifications open **Household** or **Shared with me**. For a shared account, an acceptance or a failed invitation email opens the account. The rest, such as a declined, expired or revoked share of an account or tracker, are only marked read. |
+| Assistant | A chat reply is ready or left cards waiting for your OK, new items arrived in the Automation inbox, or a payment from iOS Automation needs attention. See [Assistant notifications](#assistant-notifications). | The thread, or the iOS Automation page for a payment that needs attention |
 | New version | A new version of MoneyMatter was released. See [release notifications](#release-notifications). | Nothing; click **View on GitHub** to read the release notes |
 | Announcements | A message from the MoneyMatter team. | Its link, in a new tab, if it has one |
 
@@ -75,6 +76,7 @@ Each kind has a switch and up to four channels:
 | **Unrealized loss alerts** | Holdings that fell past your thresholds | Off. Once on: in-app, push and browser, no email. |
 | **Payment reminders** | Reminders before a recurring payment is due | On, all channels. Email also needs the email option on the payment itself. |
 | **Invitations** | Someone shares an account, tracker or household with you | On, in-app, push and browser. **Email** is always ticked and can't be changed, because the invitation email is the invitation itself. |
+| **Assistant** | Finished chat replies, cards waiting for your OK, new Automation inbox items and payments that need attention | On, in-app, push and browser. No email. |
 
 Turning a switch off stops that kind of notification on every channel. Changes save straight away and you'll see "Notification settings saved".
 
@@ -85,6 +87,21 @@ Everything else in the table above, such as goals, tag reminders and planned con
   alt="The Notifications card in General settings with Watchlist alerts, Unrealized loss alerts with its two thresholds, Payment reminders and Invitations, each with In-app, Push (iOS app) and Email checkboxes."
   hint="Open /settings/general with the seeded docs test user. Turn Unrealized loss alerts on so its thresholds and channels show. Scroll to the Notifications card below the General card and crop to that card."
 />
+
+### Assistant notifications
+
+**Assistant** covers what happens in [Chat](/ai/chat/) and [iOS Automation](/integrations/ios-automation/) while you're away:
+
+- **Your reply is ready.** A chat reply finished, or failed, while you weren't looking at that thread. If it left cards waiting for your OK, the same notification says how many.
+- **Automation inbox.** New items arrived in the [Automation inbox](/transactions/reconciliation/#the-automation-inbox): a payment to confirm, a source to approve or a duplicate to review.
+- **A payment needs attention.** A payment from iOS Automation waits for something you can only fix outside the inbox, such as an unlinked card, a missing exchange rate, a processing error, or no AI model to read a bank notification.
+
+They stay quiet by design:
+
+- **They wait a minute** after the first event, so a burst becomes one notification, and nothing is sent if you open the thread in the meantime.
+- **None while you're looking.** If the thread is open and visible on any of your devices, you get nothing for it.
+- **At most one per thread every 5 minutes** for chat replies, **one every 10 minutes** for the inbox, and **one a day** for each kind of payment that needs attention.
+- **They show counts, not content.** A notification names the thread or says how many items are new. The text of your messages, of a card or of a bank notification never appears in it.
 
 ### Unrealized loss alerts
 

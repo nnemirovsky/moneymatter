@@ -2,6 +2,7 @@ import { CHAT_ATTACHMENT_MAX_BYTES } from '@bt/shared/types';
 import getAttachmentImage from '@controllers/chat/attachments/get-attachment-image.controller';
 import uploadAttachment from '@controllers/chat/attachments/upload-attachment.controller';
 import sendMessage from '@controllers/chat/messages/send-message.controller';
+import { deleteChatPresence, putChatPresence } from '@controllers/chat/presence.controller';
 import approveAll from '@controllers/chat/proposals/approve-all.controller';
 import approveProposal from '@controllers/chat/proposals/approve-proposal.controller';
 import commentProposal from '@controllers/chat/proposals/comment-proposal.controller';
@@ -15,6 +16,7 @@ import streamRunEvents from '@controllers/chat/runs/stream-run-events.controller
 import { updateChatSettings } from '@controllers/chat/settings.controller';
 import createThread from '@controllers/chat/threads/create-thread.controller';
 import deleteThread from '@controllers/chat/threads/delete-thread.controller';
+import getBadgeTotal from '@controllers/chat/threads/get-badge-total.controller';
 import getDefaultConnection from '@controllers/chat/threads/get-default-connection.controller';
 import getThread from '@controllers/chat/threads/get-thread.controller';
 import listThreads from '@controllers/chat/threads/list-threads.controller';
@@ -42,6 +44,12 @@ router.post('/threads', blockDemoUsers, createThread);
 router.get('/threads/:id', getThread);
 router.patch('/threads/:id', updateThread);
 router.delete('/threads/:id', deleteThread);
+router.get('/badge', getBadgeTotal);
+
+// Presence: the client is looking at a thread, so the assistant sends no push for it and its replies are
+// read. It writes no financial data and expires on its own, so a read-only user keeps it.
+router.put('/presence', putChatPresence);
+router.delete('/presence', deleteChatPresence);
 
 // The body is the file, so the route has its own parser. It sits behind the guards and the rate
 // limit so a refused request is answered before up to 10 MB is buffered.

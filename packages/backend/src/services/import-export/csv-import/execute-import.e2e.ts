@@ -109,6 +109,7 @@ describe('Execute Import endpoint (async)', () => {
     skipUnpriceableIndices?: number[];
     defaultAccountId?: string;
     defaultCategoryId?: string;
+    timezone?: string;
   }) => {
     const { jobId } = await helpers.executeImport({
       payload: {
@@ -122,6 +123,7 @@ describe('Execute Import endpoint (async)', () => {
         skipUnpriceableIndices: payload.skipUnpriceableIndices,
         defaultAccountId: payload.defaultAccountId,
         defaultCategoryId: payload.defaultCategoryId,
+        timezone: payload.timezone,
       },
       raw: true,
     });
@@ -1735,6 +1737,135 @@ describe('Execute Import endpoint (async)', () => {
         expect(await helpers.getBatchesHistory({ raw: true })).toEqual({ items: [], totalCount: 0 });
         expect((await helpers.getAccounts()).map((account) => account.id)).not.toContain(created.id);
       });
+    });
+  });
+
+  describe('amounts at the account currency decimals', () => {
+    const importAmounts = async ({ currencyCode, amounts }: { currencyCode: string; amounts: string[] }) => {
+      await helpers.addUserCurrencies({ currencyCodes: [currencyCode], raw: true });
+      const account = await helpers.createAccount({
+        payload: helpers.buildAccountPayload({ currencyCode }),
+        raw: true,
+      });
+
+      const { progress } = await runImport({
+        fileContent: buildCsv(
+          amounts.map((amount, index) => ({
+            date: `2024-01-${String(index + 10).padStart(2, '0')}`,
+            amount,
+            description: `Row ${amount}`,
+            account: 'CSV Account',
+            currency: currencyCode,
+            type: 'expense' as const,
+          })),
+        ),
+        accountMapping: { 'CSV Account': { action: 'link-existing', accountId: account.id } },
+      });
+      expectCsvImportCompleted(progress);
+      expect(progress.summary.errors).toHaveLength(0);
+
+      const transactions = await helpers.getTransactions({ raw: true });
+
+      return (amount: string) => transactions.find((tx) => tx.note === `Row ${amount}`)?.amount;
+    };
+
+    it('imports a KWD 1.234 exactly and rounds 1.2345 half-up to 1.235', async () => {
+      const storedAmount = await importAmounts({ currencyCode: 'KWD', amounts: ['1.234', '1.2345'] });
+
+      expect(storedAmount('1.234')).toBe(1.234);
+      expect(storedAmount('1.2345')).toBe(1.235);
+    });
+
+    it('stores a JPY 1500.6 as 1501', async () => {
+      const storedAmount = await importAmounts({ currencyCode: 'JPY', amounts: ['1500.6'] });
+
+      expect(storedAmount('1500.6')).toBe(1501);
+    });
+
+    it('stores a 2-decimal 12.345 as 12.35', async () => {
+      const account = await helpers.createAccount({ raw: true });
+
+      const { progress } = await runImport({
+        fileContent: buildCsv([
+          {
+            date: '2024-01-10',
+            amount: '12.345',
+            description: 'Row 12.345',
+            account: 'CSV Account',
+            currency: account.currencyCode,
+            type: 'expense',
+          },
+        ]),
+        accountMapping: { 'CSV Account': { action: 'link-existing', accountId: account.id } },
+      });
+      expectCsvImportCompleted(progress);
+
+      const transactions = await helpers.getTransactions({ raw: true });
+      expect(transactions.find((tx) => tx.note === 'Row 12.345')?.amount).toBe(12.35);
+    });
+  });
+
+  describe('recorded time zone', () => {
+    const importOne = async ({ date, timezone }: { date: string; timezone?: string }) => {
+      const { progress } = await runImport({
+        fileContent: buildCsv([
+          {
+            date,
+            amount: '10',
+            description: 'Zone row',
+            category: 'Food',
+            account: 'CSV Account',
+            currency: 'USD',
+            type: 'expense',
+          },
+        ]),
+        accountMapping: { 'CSV Account': { action: 'create-new', currentBalance: null } },
+        timezone,
+      });
+      expectCsvImportCompleted(progress);
+
+      return (await helpers.getTransactions({ raw: true })).find((tx) => tx.note === 'Zone row')!;
+    };
+
+    it('stamps the request zone and anchors the wall clock in it', async () => {
+      const tx = await importOne({ date: '2026-06-01 23:30', timezone: 'America/Montevideo' });
+
+      expect(tx).toMatchObject({ timeZone: 'America/Montevideo', utcOffsetMinutes: -180 });
+      expect(new Date(tx.time).toISOString()).toBe('2026-06-02T02:30:00.000Z');
+    });
+
+    it('anchors in the zone setting when the request sends none', async () => {
+      await helpers.patchUserSettings({ raw: true, patch: { timezone: 'America/Montevideo' } });
+
+      const tx = await importOne({ date: '2026-06-01 23:30' });
+
+      expect(tx).toMatchObject({ timeZone: 'America/Montevideo', utcOffsetMinutes: -180 });
+      expect(new Date(tx.time).toISOString()).toBe('2026-06-02T02:30:00.000Z');
+    });
+
+    it('records nothing for a user with no setting and no request zone', async () => {
+      const tx = await importOne({ date: '2026-06-01 23:30' });
+
+      expect(tx).toMatchObject({ timeZone: null, utcOffsetMinutes: null });
+      expect(new Date(tx.time).toISOString()).toBe('2026-06-01T23:30:00.000Z');
+    });
+
+    it('keeps the offset a cell wrote and the zone when it matches', async () => {
+      const matching = await importOne({ date: '2026-06-01T23:30:00+04:00', timezone: 'Asia/Tbilisi' });
+      expect(matching).toMatchObject({ timeZone: 'Asia/Tbilisi', utcOffsetMinutes: 240 });
+    });
+
+    it('imports a cell that states an impossible offset without recording it', async () => {
+      const tx = await importOne({ date: '2026-06-01T23:30:00+15:30' });
+
+      expect(tx).toMatchObject({ timeZone: null, utcOffsetMinutes: null });
+      expect(new Date(tx.time).toISOString()).toBe('2026-06-01T08:00:00.000Z');
+    });
+
+    it('keeps only the offset when the cell offset does not match the request zone', async () => {
+      const tx = await importOne({ date: '2026-06-01T23:30:00+02:00', timezone: 'Asia/Tbilisi' });
+
+      expect(tx).toMatchObject({ timeZone: null, utcOffsetMinutes: 120 });
     });
   });
 });

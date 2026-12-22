@@ -3,11 +3,14 @@ import { resolveApplyTransactionAutomation } from './automation-apply';
 import { resolveBudgetPlanAssignment } from './budget-plan-assignment';
 import { resolveBulkDeletePayees } from './bulk-delete-payees';
 import { resolveBulkDeleteTransactions, resolveBulkUpdateTransactions } from './bulk-transactions';
+import { resolveChangeBaseCurrency } from './change-base-currency';
+import { resolveChatSettings } from './chat-settings';
 import { resolveEntityPreview } from './entity';
 import { resolveDeleteExchangeRates } from './exchange-rates';
 import { resolveGoalCard } from './goal';
 import { resolveIgnorePayeeName } from './ignore-payee-name';
 import { resolveDeleteImportBatch } from './import-batch';
+import { resolveConfirmIngestPayment, resolveIngestRequest, resolveNotificationSource } from './ingest-inbox';
 import { resolveMergePayees } from './merge-payees';
 import { resolveApplyPayeeTags } from './payee-tags';
 import {
@@ -18,6 +21,7 @@ import {
 import { resolveRevertSubscriptionPeriod } from './revert-subscription-period';
 import { resolveLinkTransactionsToSubscription, resolveUnlinkTransactionsFromSubscription } from './subscription-links';
 import type { PreviewResolver } from './types';
+import { resolveUpdateSubscriptionPeriod } from './update-subscription-period';
 
 /**
  * The resolver registry, a record over the names the policies declare: a name added to
@@ -34,13 +38,19 @@ export const PREVIEW_RESOLVERS: Record<PreviewResolverName, PreviewResolver> = {
   mergeDuplicateTransactions: resolveMergeDuplicateTransactions,
   restoreRemovedTransactions: resolveRestoreRemovedTransactions,
   deleteImportBatch: resolveDeleteImportBatch,
+  changeBaseCurrency: resolveChangeBaseCurrency,
   deleteExchangeRates: resolveDeleteExchangeRates,
   applyTransactionAutomation: resolveApplyTransactionAutomation,
   applyPayeeTags: resolveApplyPayeeTags,
   ignorePayeeName: resolveIgnorePayeeName,
   revertSubscriptionPeriod: resolveRevertSubscriptionPeriod,
+  updateSubscriptionPeriod: resolveUpdateSubscriptionPeriod,
   linkTransactionsToSubscription: resolveLinkTransactionsToSubscription,
   unlinkTransactionsFromSubscription: resolveUnlinkTransactionsFromSubscription,
   budgetPlanAssignment: resolveBudgetPlanAssignment,
   goalCard: resolveGoalCard,
+  confirmIngestPayment: resolveConfirmIngestPayment,
+  ingestRequest: resolveIngestRequest,
+  notificationSource: resolveNotificationSource,
+  chatSettings: resolveChatSettings,
 };

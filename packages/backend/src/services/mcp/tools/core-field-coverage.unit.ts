@@ -163,9 +163,10 @@ describe('update_transaction', () => {
     expect(schema.safeParse({ id: ID, isPlanned: 'no' }).success).toBe(false);
   });
 
-  it('rejects a time the REST body rejects', () => {
+  it('rejects a time it cannot read, and takes a day or an ISO time', () => {
     expect(schema.safeParse({ id: ID, time: '2026-10-01T10:00:00.000Z' }).success).toBe(true);
-    expect(schema.safeParse({ id: ID, time: '2026-10-01' }).success).toBe(false);
+    expect(schema.safeParse({ id: ID, time: '2026-10-01' }).success).toBe(true);
+    expect(schema.safeParse({ id: ID, time: 'yesterday' }).success).toBe(false);
   });
 
   it('refuses the cross-field combinations the REST body refuses, with the service not called', async () => {

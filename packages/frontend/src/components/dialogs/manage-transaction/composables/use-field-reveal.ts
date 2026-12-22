@@ -1,5 +1,7 @@
+import { hasDistinctRecordedZone, viewingTimeZone } from '@/js/helpers/time-zone';
 import type { TransactionOptionalField } from '@bt/shared/types';
 import {
+  ClockIcon,
   EyeOffIcon,
   GlobeIcon,
   HandCoinsIcon,
@@ -29,6 +31,7 @@ const FIELD_CHIPS = {
     icon: EyeOffIcon,
     labelKey: 'dialogs.manageTransaction.form.excludeFromStatsChipLabel',
   },
+  timeZone: { icon: ClockIcon, labelKey: 'dialogs.manageTransaction.form.timeZoneLabel' },
 } satisfies Record<MountableField, { icon: Component; labelKey: string }>;
 
 const MOUNTABLE_FIELDS = Object.keys(FIELD_CHIPS) as MountableField[];
@@ -89,6 +92,13 @@ export const useFieldReveal = ({
       linkedAsset: !!values.linkedAssetId,
       // A linked row reveals the switch without turning it on.
       excludeFromStats: !!values.excludeFromStats || !!values.linkedAssetId,
+      // Shown on its own only when the row was recorded somewhere else than where it is viewed.
+      timeZone: hasDistinctRecordedZone({
+        timeZone: values.timeZone,
+        utcOffsetMinutes: values.utcOffsetMinutes,
+        viewingZone: viewingTimeZone.value,
+        instant: values.time ?? new Date(),
+      }),
     };
     for (const field of MOUNTABLE_FIELDS) if (hasValue[field]) mounted.value.add(field);
   });
@@ -105,6 +115,7 @@ export const useFieldReveal = ({
       originalAmount: isMounted('originalAmount'),
       linkedAsset: isMounted('linkedAsset'),
       excludeFromStats: isMounted('excludeFromStats'),
+      timeZone: isMounted('timeZone'),
     };
   });
 
@@ -126,6 +137,7 @@ export const useFieldReveal = ({
       originalAmount: isOptionalFieldEnabled('originalAmount') && !toValue(isTransferTx) && !toValue(isLoanSet),
       linkedAsset: toValue(isLinkedAssetAvailable),
       excludeFromStats: true,
+      timeZone: isOptionalFieldEnabled('timeZone'),
     };
     const result: AddFieldChip[] = MOUNTABLE_FIELDS.filter((field) => isOffered[field] && !shown.value[field]).map(
       (field) => ({ key: field, ...FIELD_CHIPS[field], onClick: () => mount({ field }) }),

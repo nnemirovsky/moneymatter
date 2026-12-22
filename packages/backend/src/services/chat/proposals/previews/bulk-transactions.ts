@@ -1,3 +1,4 @@
+import { resolveUserRangeBounds } from '@common/lib/time-zones/resolve-user-time';
 import { resolveBulkTargetIds } from '@services/transactions/matching-transactions';
 
 import { findToolCatalogEntry } from '../../../mcp/tool-catalog';
@@ -58,10 +59,20 @@ export const resolveBulkUpdateTransactions: PreviewResolver = async ({ userId, a
  */
 export const resolveBulkDeleteTransactions: PreviewResolver = async ({ userId, args, lock }) => {
   assertConcreteTargets({ value: args, what: 'transactions' });
-  findToolCatalogEntry({ name: 'bulk_delete_transactions' })!.validateArgs({ args });
+  // The filter's date bounds are cut in the user's zone, as the MCP handler cuts them, because the
+  // ids resolved here are frozen and are what the approval deletes.
+  const filters = args.filters
+    ? await resolveUserRangeBounds({
+        userId,
+        args: args.filters as { from?: unknown; to?: unknown },
+        startKey: 'from',
+        endKey: 'to',
+      })
+    : args.filters;
+  findToolCatalogEntry({ name: 'bulk_delete_transactions' })!.validateArgs({ args: { ...args, filters } });
   const target = parseBulkTarget({
     transactionIds: args.transactionIds as string[] | undefined,
-    filters: args.filters,
+    filters,
     excludedIds: args.excludedIds as string[] | undefined,
   });
 

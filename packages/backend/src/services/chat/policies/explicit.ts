@@ -58,6 +58,7 @@ interface ExplicitPolicy {
   entityFields?: Record<string, ChatEntityKind>;
 }
 
+const ACCOUNT_GROUP = { groupId: 'accountGroup' } as const;
 const TRANSACTION_GROUP = { groupId: 'transactionGroup' } as const;
 const BUDGET_PLAN_GROUP = { groupId: 'budgetPlanGroup' } as const;
 const TRACKER_LINE = { lineId: 'trackerLine' } as const;
@@ -67,6 +68,16 @@ export const EXPLICIT_POLICIES: Readonly<Record<string, ExplicitPolicy>> = {
   adjust_account_balance: { entity: 'account', previewResolver: 'entity', targetFields: ['accountId'] },
   archive_account: { kind: 'update', entity: 'account' },
   unlink_account_from_bank_connection: { entity: 'account', previewResolver: 'entity', targetFields: ['accountId'] },
+  update_account_group: { targetFields: ['groupId'], entityFields: ACCOUNT_GROUP },
+  move_account_group: {
+    kind: 'update',
+    entity: 'accountGroup',
+    targetFields: ['groupId'],
+    entityFields: ACCOUNT_GROUP,
+  },
+  delete_account_group: { targetFields: ['groupId'], entityFields: ACCOUNT_GROUP },
+  add_account_to_group: { kind: 'link', entity: 'accountGroup', entityFields: ACCOUNT_GROUP },
+  remove_accounts_from_group: { entity: 'accountGroup', entityFields: ACCOUNT_GROUP },
 
   // Transactions
   create_transaction: { resultIdPath: '0.id' },
@@ -81,6 +92,7 @@ export const EXPLICIT_POLICIES: Readonly<Record<string, ExplicitPolicy>> = {
   unlink_transfer: { entity: 'transaction' },
   confirm_planned_transaction: { entity: 'transaction', previewResolver: 'entity', targetFields: ['transactionId'] },
   dismiss_transfer_suggestion: { entity: 'transaction' },
+  dismiss_duplicate_suggestion: { entity: 'transaction' },
   remove_duplicate_transactions: {
     kind: 'bulk',
     entity: 'transaction',
@@ -90,19 +102,39 @@ export const EXPLICIT_POLICIES: Readonly<Record<string, ExplicitPolicy>> = {
   merge_duplicate_transactions: { entity: 'transaction', previewResolver: 'mergeDuplicateTransactions' },
   keep_pending_as_booked: { entity: 'transaction' },
 
-  // Tags
+  // iOS Automation: the cards the automation inbox posts
+  confirm_ingest_payment: { kind: 'update', entity: 'transaction', previewResolver: 'confirmIngestPayment' },
+  log_ingest_request: {
+    kind: 'action',
+    entity: 'ingestRequest',
+    previewResolver: 'ingestRequest',
+    entityFields: { requestId: 'ingestRequest', counterAccountId: 'account', payeeId: 'payee', categoryId: 'category' },
+  },
+  set_notification_source: {
+    kind: 'update',
+    entity: 'notificationSource',
+    previewResolver: 'notificationSource',
+    entityFields: { sourceId: 'notificationSource', defaultAccountId: 'account' },
+  },
+
+  // Tags, notifications, settings
   update_tag: { targetFields: ['id'] },
   delete_tag: { targetFields: ['id'] },
   assign_tags_to_transaction: { entity: 'tag' },
   remove_tags_from_transaction: { entity: 'tag' },
   update_tag_reminder: { targetFields: ['tagId', 'reminderId'] },
   delete_tag_reminder: { targetFields: ['tagId', 'reminderId'] },
+  mark_notifications_read: { entity: 'notification' },
+  dismiss_notification: { entity: 'notification' },
+  update_user_settings: { kind: 'settings' },
+  update_chat_settings: { kind: 'settings', entity: 'userSettings', previewResolver: 'chatSettings' },
 
   // Payees
   update_payee: { targetFields: ['id'] },
   delete_payee: { targetFields: ['id'] },
   merge_payees: { previewResolver: 'mergePayees', entityFields: { sourceId: 'payee', targetId: 'payee' } },
   bulk_delete_payees: { previewResolver: 'bulkDeletePayees', entityFields: { ids: 'payee' } },
+  set_payees_categorization_mode: { kind: 'settings', entity: 'payee' },
   ignore_payee_name: { entity: 'payee', previewResolver: 'ignorePayeeName' },
   unignore_payee_name: { entity: 'payee' },
   apply_payee_tags_to_transactions: { entity: 'payee', previewResolver: 'applyPayeeTags' },
@@ -166,6 +198,11 @@ export const EXPLICIT_POLICIES: Readonly<Record<string, ExplicitPolicy>> = {
     danger: 'destructive',
     previewResolver: 'revertSubscriptionPeriod',
   },
+  update_recurring_payment_period: {
+    kind: 'update',
+    entity: 'subscription',
+    previewResolver: 'updateSubscriptionPeriod',
+  },
 
   // Automations and templates
   update_transaction_automation: { targetFields: ['id'] },
@@ -199,6 +236,7 @@ export const EXPLICIT_POLICIES: Readonly<Record<string, ExplicitPolicy>> = {
   add_user_currencies: { kind: 'create', entity: 'userCurrency' },
   update_user_currency: { targetFields: ['currencyCode'] },
   delete_user_currency: { targetFields: ['currencyCode'] },
+  change_base_currency: { entity: 'userCurrency', previewResolver: 'changeBaseCurrency' },
 
   // Loans
   add_loan_note: { entity: 'loan' },
@@ -221,6 +259,7 @@ export const EXPLICIT_POLICIES: Readonly<Record<string, ExplicitPolicy>> = {
   delete_budget_plan_line: { targetFields: ['planId', 'lineId'] },
   archive_budget_plan_line: { kind: 'update', entity: 'budgetPlanLine', targetFields: ['planId', 'lineId'] },
   add_suggested_budget_plan_lines: { entity: 'budgetPlan' },
+  set_budget_plan_layout: { entity: 'budgetPlan', targetFields: ['planId'], entityFields: BUDGET_PLAN_GROUP },
   set_budget_plan_line_goal: { targetFields: ['planId', 'lineId'] },
   delete_budget_plan_line_goal: { targetFields: ['planId', 'lineId'] },
   snooze_budget_plan_line_goal: { entity: 'budgetPlanLineGoal' },
@@ -232,10 +271,10 @@ export const EXPLICIT_POLICIES: Readonly<Record<string, ExplicitPolicy>> = {
 
 /**
  * Tools that queue work or commit on their own, so a rollback cannot take them back and they never
- * join an approval chain. Services enqueue their background jobs after commit, which leaves the
- * import batch delete.
+ * join an approval chain. Services enqueue their background jobs after commit, which leaves these
+ * two.
  */
-export const STANDALONE_TOOLS: readonly string[] = ['delete_import_batch'];
+export const STANDALONE_TOOLS: readonly string[] = ['change_base_currency', 'delete_import_batch'];
 
 /** A level a tool reaches on a path its arguments pick, on top of its static level. */
 export const CONDITIONAL_DANGER: Readonly<Record<string, (params: { args: unknown }) => ChatCardDanger>> = {
@@ -287,6 +326,7 @@ interface ReadToolPagination {
  */
 export const READ_TOOL_PAGINATION: Readonly<Record<string, ReadToolPagination>> = {
   search_transactions: { limitArg: 'limit', offsetArg: 'offset', maxLimit: 500 },
+  get_notifications: { limitArg: 'limit', offsetArg: 'offset', maxLimit: 100 },
   get_investment_transactions: { limitArg: 'limit', offsetArg: 'offset', maxLimit: 100 },
   list_portfolio_transfers: { limitArg: 'limit', offsetArg: 'offset', maxLimit: 100 },
   get_recurring_payment_periods: { limitArg: 'limit', offsetArg: 'offset', maxLimit: 50 },

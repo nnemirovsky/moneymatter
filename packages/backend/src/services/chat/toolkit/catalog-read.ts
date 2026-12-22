@@ -49,6 +49,8 @@ export async function readFromCatalog({
 /**
  * Runs a catalog read for the model. The whole result stays in the run for later analysis; the
  * model sees a capped copy, and the read becomes a source of every card the run proposes afterwards.
+ * A run that reports its own tool calls (the CLI bridge) also tells the model the call's id, since
+ * its CLI keeps ids of its own and `run_analysis` names an earlier read by this one.
  */
 export async function runCatalogRead({
   ctx,
@@ -72,7 +74,7 @@ export async function runCatalogRead({
   const wrapped = ctx.run.wrapUntrusted?.({ kind: 'toolResult', text }) ?? text;
 
   return toolSuccess({
-    text: wrapped,
+    text: ctx.run.announceToolCalls ? `${wrapped}\n[call id: ${callId}]` : wrapped,
     summary: fullText,
   });
 }

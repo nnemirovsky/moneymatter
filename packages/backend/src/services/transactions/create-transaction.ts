@@ -26,6 +26,7 @@ import * as UsersCurrencies from '@models/users-currencies.model';
 import { calculateRefAmount } from '@services/calculate-ref-amount.service';
 import { getOwnedUserDefaultCategoryId } from '@services/categories/owned-category';
 import { DOMAIN_EVENTS, eventBus } from '@services/common/event-bus';
+import { runAfterCommit } from '@services/common/run-after-commit';
 import { assertCurrencyCodesVisible } from '@services/currencies/assert-currency-codes-visible';
 import { dailyImportDetails } from '@services/import-export/core/daily-import-details';
 import { applyLoanPaymentTags } from '@services/loans/apply-loan-payment-tags';
@@ -57,6 +58,7 @@ import { assertLinkedAssetAllowed } from './assert-linked-asset-allowed';
 import { syncPaymentLegs } from './payment-legs';
 import { tryMergeIntoManual, tryMergeIntoPlanned } from './planned-matching';
 import { assertPlannedCreateAllowed } from './planned-matching/assert-planned-invariants';
+import { deriveStoredZone } from './recorded-zone';
 import { roundPositiveAmount } from './round-positive-amount';
 import { manageSplits } from './splits';
 import { linkTransactions } from './transactions-linking';
@@ -395,6 +397,8 @@ export const createOppositeTransaction = async (params: CreateOppositeTransactio
     externalReference: baseTransaction.externalReference,
     location: baseTransaction.location,
     time: new Date(baseTransaction.time),
+    timeZone: baseTransaction.timeZone,
+    utcOffsetMinutes: baseTransaction.utcOffsetMinutes,
     transactionType:
       transactionType === TRANSACTION_TYPES.income ? TRANSACTION_TYPES.expense : TRANSACTION_TYPES.income,
     paymentType: destDefaultPaymentType ?? baseTransaction.paymentType,
@@ -459,6 +463,13 @@ export const createTransaction = withTransaction(
     if (matchPlanned && paymentLegs?.length) {
       throw new ValidationError({ message: t({ key: 'transactions.paymentLegsNotAllowed' }) });
     }
+
+    // One `time` for the row, the planned-match, the opposite leg and the zone offset.
+    payload.time = payload.time ?? new Date();
+    Object.assign(
+      payload,
+      deriveStoredZone({ time: payload.time, timeZone: payload.timeZone, utcOffsetMinutes: payload.utcOffsetMinutes }),
+    );
 
     await assertCurrencyCodesVisible({
       userId,
@@ -600,7 +611,9 @@ export const createTransaction = withTransaction(
           transactionType: payload.transactionType,
           currencyCode: generalTxCurrency.code,
           incoming: {
-            time: payload.time ?? new Date(),
+            time: payload.time,
+            timeZone: payload.timeZone,
+            utcOffsetMinutes: payload.utcOffsetMinutes,
             note: payload.note,
             originalId: payload.originalId,
             externalData: payload.externalData,
@@ -929,6 +942,13 @@ export const createTransaction = withTransaction(
       // Last, so the linked rows copy the category and payee the steps above settled on.
       if (paymentLegs?.length) {
         await syncPaymentLegs({ userId, mainTxId: baseTransaction!.id, legs: paymentLegs });
+      }
+
+      if (isTwoLegTransfer(transferNature) && transactions.length === 2) {
+        const transactionIds = transactions.flatMap((tx) => (tx ? [tx.id] : []));
+        await runAfterCommit({
+          fn: () => eventBus.emit(DOMAIN_EVENTS.TRANSFER_LOGGED, { userId, transactionIds }),
+        });
       }
 
       return transactions;

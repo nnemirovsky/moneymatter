@@ -5,7 +5,14 @@ import { useAccountsStore } from '@/stores/accounts';
 import { useCategoriesStore } from '@/stores/categories/categories';
 import { useCurrenciesStore } from '@/stores/currencies';
 import { useTagsStore } from '@/stores/tags';
-import { type AccountModel, type ChatEntityKind, type ChatProposalCard, chatEntityRefKey } from '@bt/shared/types';
+import {
+  type AccountModel,
+  type ChatCardField,
+  type ChatEntityKind,
+  type ChatProposalCard,
+  type NotificationSourceDisplay,
+  chatEntityRefKey,
+} from '@bt/shared/types';
 import { storeToRefs } from 'pinia';
 import { type MaybeRefOrGetter, computed, toValue } from 'vue';
 
@@ -20,11 +27,23 @@ export interface CardLookups {
   account: (params: { id: string }) => AccountModel | null;
   /** The payee, for its logo; `null` until it has been read. */
   payee: (params: { id: string }) => PayeeWithStats | null;
+  /** The notification source the card concerns, with its app icon; `null` when the card carries none. */
+  notificationSource: () => NotificationSourceDisplay | null;
   baseCurrencyCode: () => string | null;
   accounts: () => AccountModel[];
   categories: () => FormattedCategory[];
   currencyCodes: () => string[];
 }
+
+/** The payees a matching-rules field points at; the field's own value is a rules object, not an id. */
+const rulePayeeIds = ({ field }: { field: ChatCardField }): string[] => {
+  if (field.display?.kind !== 'matchingRules' || typeof field.value !== 'object' || field.value === null) return [];
+  const { rules } = field.value as { rules?: unknown };
+  if (!Array.isArray(rules)) return [];
+  return rules.flatMap((rule) =>
+    rule?.field === 'payeeId' && typeof rule.value === 'string' ? [rule.value as string] : [],
+  );
+};
 
 const idsOf = ({ value }: { value: unknown }): string[] => {
   const list = Array.isArray(value) ? value : [value];
@@ -44,15 +63,17 @@ export const useCardLookups = ({ card }: { card: MaybeRefOrGetter<ChatProposalCa
   const { tagsMap } = storeToRefs(useTagsStore());
   const { baseCurrency, currencies } = storeToRefs(useCurrenciesStore());
 
-  // The target record of a delete or update card is named too: its payee is not one of the card's arguments.
+  // The target record of a delete or update card is named too: its payee is not one of the card's arguments. So is the
+  // payee a parked payment resolves to before the owner chooses one.
   const payeeIds = computed(() => [
-    ...new Set(
-      [...toValue(card).fields, ...(toValue(card).target ?? [])].flatMap((field) =>
+    ...new Set([
+      ...[...toValue(card).fields, ...(toValue(card).target ?? [])].flatMap((field) =>
         fieldEntityKind({ field }) === 'payee'
           ? [...idsOf({ value: field.value }), ...idsOf({ value: field.uncertain?.alternatives ?? [] })]
-          : [],
+          : rulePayeeIds({ field }),
       ),
-    ),
+      ...idsOf({ value: toValue(card).ingestRequest?.payee?.id ?? [] }),
+    ]),
   ]);
   const { byId: payees } = usePayeesByIds({ ids: payeeIds });
 
@@ -81,6 +102,7 @@ export const useCardLookups = ({ card }: { card: MaybeRefOrGetter<ChatProposalCa
     accountCurrency: ({ id }) => accountsRecord.value[id]?.currencyCode ?? null,
     account: ({ id }) => accountsRecord.value[id] ?? null,
     payee: ({ id }) => payees.value.get(id) ?? null,
+    notificationSource: () => toValue(card).source ?? null,
     baseCurrencyCode: () => baseCurrency.value?.currencyCode ?? null,
     accounts: () => txTargetableAccountsActiveFirst.value,
     categories: () => formattedCategories.value,

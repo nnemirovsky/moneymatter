@@ -16,6 +16,8 @@ import type {
   CurrencyDisplayPreference,
   NotificationPreferences,
   UnrealizedLossAlertsSettings,
+  HourCycle,
+  TimeZoneSource,
   ChatRetentionDays,
 } from '@bt/shared/types';
 
@@ -197,19 +199,25 @@ export interface UserSettingsSchema {
   categoryOrder?: CategoryOrder;
   currencyDisplay?: CurrencyDisplayPreference;
   colorTheme?: ColorThemeSettings;
-  /** The user's IANA zone: decides which day transactions, reminders and analytics fall on. */
+  /** The user's IANA zone: decides which day transactions, reminders and analytics fall on, and how times are shown. */
   timezone?: string;
+  /** `device` keeps `timezone` equal to the device's zone, `manual` keeps the picked one. Unset means `device`. */
+  timeZoneSource?: TimeZoneSource;
+  /** Unset follows the UI language. */
+  hourCycle?: HourCycle;
   fire?: FireSettings;
   /** Server-written monthly FIRE settings snapshots, read by the pace comparison. */
   fireHistory?: FireSettingsSnapshot[];
   /**
-   * Read-only here: the chat's history retention is written by `PUT /chat/settings`, which also
+   * Read-only here: the chat settings are written by `PUT /chat/settings`, which also
    * recomputes the thread expiries, and the server drops it from settings writes.
    */
   ai?: {
     chat?: {
       /** `null` keeps conversations until the user deletes them; unset is the 30-day default. */
       retentionDays?: ChatRetentionDays | null;
+      /** Resolved inbox items kept; missing reads as `CHAT_INBOX_KEEP_RESOLVED.default`. */
+      inboxKeepResolved?: number;
     };
   };
 }
@@ -238,7 +246,8 @@ type DeepPartial<T> = {
       : T[K];
 };
 
-type UserSettingsPatch = DeepPartial<UserSettingsSchema>;
+/** `hourCycle: null` removes the key, which returns the clock to the language's convention. */
+type UserSettingsPatch = Omit<DeepPartial<UserSettingsSchema>, 'hourCycle'> & { hourCycle?: HourCycle | null };
 
 /**
  * Partial settings update: only the keys present in `patch` change, the server

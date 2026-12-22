@@ -54,7 +54,8 @@
         "toolset:ventures",
         "toolset:loans-vehicles",
         "toolset:currencies",
-        "toolset:imports"
+        "toolset:imports",
+        "toolset:settings"
       ]
     }
   },
@@ -82,17 +83,17 @@
     {
       "name": "automations",
       "scope": "toolset:automations",
-      "description": "Transaction rules, payee aliases, ignored payee names and tag reminders."
+      "description": "Transaction rules, payee aliases, ignored payee names, tag reminders and the iOS Automation inbox."
     },
     {
       "name": "review",
       "scope": "toolset:review",
-      "description": "Refund and transfer matches, duplicate cleanup and stuck pending transactions."
+      "description": "Refund and transfer matches, duplicate suggestions and cleanup, and stuck pending transactions."
     },
     {
       "name": "groups-templates",
       "scope": "toolset:groups-templates",
-      "description": "Transaction groups and transaction templates."
+      "description": "Account groups, transaction groups and transaction templates."
     },
     {
       "name": "investments",
@@ -118,6 +119,11 @@
       "name": "imports",
       "scope": "toolset:imports",
       "description": "Import batches (list, undo) and bank connections (status, unlink an account); sharing is read only."
+    },
+    {
+      "name": "settings",
+      "scope": "toolset:settings",
+      "description": "Notifications, app settings and AI chat settings."
     }
   ],
   "tools": [
@@ -517,6 +523,11 @@
       "description": "Update fields on an existing recurring payment. Requires finance:write scope."
     },
     {
+      "name": "update_recurring_payment_period",
+      "toolset": "subscriptions",
+      "description": "Edit the note of a recurring payment period, in any status; notes is required and null clears the note. Requires finance:write scope."
+    },
+    {
       "name": "add_suggested_budget_plan_lines",
       "toolset": "budget-plans",
       "description": "Draft starter lines (and groups) for a budget plan from the spending history of its accounts, skipping categories another line already covers. Requires finance:write scope."
@@ -620,6 +631,11 @@
       "name": "set_budget_plan_assignment",
       "toolset": "budget-plans",
       "description": "Assign money to a budget plan line in a period, or change its carry policy or auto-cover setting there. Requires finance:write scope."
+    },
+    {
+      "name": "set_budget_plan_layout",
+      "toolset": "budget-plans",
+      "description": "Reorder the groups of a budget plan and move lines between groups in one call. Requires finance:write scope."
     },
     {
       "name": "set_budget_plan_line_goal",
@@ -737,6 +753,11 @@
       "description": "Run one saved automation rule on existing transactions, writing the rule's actions to them. Requires finance:write scope."
     },
     {
+      "name": "confirm_ingest_payment",
+      "toolset": "automations",
+      "description": "Confirm a payment iOS Automation logged, optionally correcting its account (moves it), amount, payee, category or note. Requires finance:write scope."
+    },
+    {
       "name": "create_payee_alias",
       "toolset": "automations",
       "description": "Add an alias to a payee: another name that links future transactions to it. Requires finance:write scope."
@@ -782,9 +803,19 @@
       "description": "List the transaction automation rules (rules engine) of the user, ordered by evaluation order."
     },
     {
+      "name": "get_waiting_ingest_requests",
+      "toolset": "automations",
+      "description": "List the notifications iOS Automation parked in the Automation inbox, newest first: requestId, reason, time, direction (debit: money left, credit: arrived), amount, currencyCode, merchant, card, and exchange for one side of a currency exchange."
+    },
+    {
       "name": "ignore_payee_name",
       "toolset": "automations",
       "description": "Add a name to the ignored list, so it is never turned into a payee automatically when transactions are imported or synced. Requires finance:write scope, and finance:delete scope with force."
+    },
+    {
+      "name": "log_ingest_request",
+      "toolset": "automations",
+      "description": "Log a payment iOS Automation parked (unknown account, possible own transfer, doubtful reading). Requires finance:write scope."
     },
     {
       "name": "preview_transaction_automation",
@@ -795,6 +826,16 @@
       "name": "reorder_transaction_automations",
       "toolset": "automations",
       "description": "Reorder the transaction automation rules of the user. Requires finance:write scope."
+    },
+    {
+      "name": "set_notification_source",
+      "toolset": "automations",
+      "description": "Approve an iOS Automation notification source for payments, mute it, or make it a context source (its notifications add the store to a payment, never create one), and set its default account. Requires finance:write scope."
+    },
+    {
+      "name": "set_payees_categorization_mode",
+      "toolset": "automations",
+      "description": "Set the categorization mode of EVERY payee the user has to the same value, replacing the mode each one has now; there is no way to pick payees. Requires finance:write scope."
     },
     {
       "name": "unignore_payee_name",
@@ -810,6 +851,11 @@
       "name": "update_transaction_automation",
       "toolset": "automations",
       "description": "Update a transaction automation rule. Requires finance:write scope."
+    },
+    {
+      "name": "dismiss_duplicate_suggestion",
+      "toolset": "review",
+      "description": "Mark a suggested pair as not duplicates, so neither list_duplicate_suggestions nor a later scan offers it again. Requires finance:write scope."
     },
     {
       "name": "dismiss_transfer_suggestion",
@@ -837,6 +883,11 @@
       "description": "Confirm that bank-synced pending transactions are real and booked, so they stop showing as stuck. Requires finance:write scope."
     },
     {
+      "name": "list_duplicate_suggestions",
+      "toolset": "review",
+      "description": "List open duplicate suggestions: pairs on one account the AI thinks are one payment."
+    },
+    {
       "name": "list_stuck_pending_transactions",
       "toolset": "review",
       "description": "List bank-synced transactions that have been pending for more than 7 days, so the bank probably booked them under a different row."
@@ -849,12 +900,12 @@
     {
       "name": "merge_duplicate_transactions",
       "toolset": "review",
-      "description": "Merge duplicate transactions of one account into a survivor: the other rows are removed and their tracker, group and recurring payment links move to the survivor, which keeps its own data. Requires finance:write scope."
+      "description": "Merge duplicate transactions of one account into a survivor: the other rows are removed and their tracker, group and recurring payment links move to the survivor, which keeps its own data except a note, category, payment type or payee that only a removed row has. Requires finance:write scope."
     },
     {
       "name": "remove_duplicate_transactions",
       "toolset": "review",
-      "description": "Remove duplicate transactions from the books: they disappear from lists, trackers and reports, and the account balance is left as it is. Requires finance:delete scope."
+      "description": "Remove duplicate transactions from the books: they disappear from lists, trackers and reports, and a bank-connected balance stays as the bank reports it, while on a manual account the amounts leave the balance. Requires finance:delete scope."
     },
     {
       "name": "restore_removed_transactions",
@@ -862,9 +913,19 @@
       "description": "Bring back transactions that remove_duplicate_transactions or merge_duplicate_transactions took out of the books. Requires finance:write scope."
     },
     {
+      "name": "add_account_to_group",
+      "toolset": "groups-templates",
+      "description": "Put an account into an account group. Requires finance:write scope."
+    },
+    {
       "name": "add_transactions_to_group",
       "toolset": "groups-templates",
       "description": "Add one or more transactions to an existing transaction group. Requires finance:write scope."
+    },
+    {
+      "name": "create_account_group",
+      "toolset": "groups-templates",
+      "description": "Create an account group (a folder for accounts). Requires finance:write scope."
     },
     {
       "name": "create_transaction_group",
@@ -877,6 +938,11 @@
       "description": "Create a transaction template: a named preset to fill new transactions from. Requires finance:write scope."
     },
     {
+      "name": "delete_account_group",
+      "toolset": "groups-templates",
+      "description": "Delete an account group. Requires finance:delete scope."
+    },
+    {
       "name": "delete_transaction_group",
       "toolset": "groups-templates",
       "description": "Permanently delete a transaction group. Requires finance:delete scope."
@@ -885,6 +951,11 @@
       "name": "delete_transaction_template",
       "toolset": "groups-templates",
       "description": "Permanently delete a transaction template. Requires finance:delete scope."
+    },
+    {
+      "name": "get_account_groups",
+      "toolset": "groups-templates",
+      "description": "List the user's account groups (folders for organizing accounts)."
     },
     {
       "name": "get_transaction_groups",
@@ -897,9 +968,24 @@
       "description": "List the transaction templates: named presets the user fills a new transaction from (type, and optionally an account, a pinned amount, a category, a payee, a payment type, a note, an original currency and tags)."
     },
     {
+      "name": "move_account_group",
+      "toolset": "groups-templates",
+      "description": "Move an account group under another group, or to the top level with newParentGroupId null. Requires finance:write scope."
+    },
+    {
+      "name": "remove_accounts_from_group",
+      "toolset": "groups-templates",
+      "description": "Take accounts out of an account group. Requires finance:write scope."
+    },
+    {
       "name": "remove_transactions_from_group",
       "toolset": "groups-templates",
       "description": "Remove transactions from a group. Requires finance:write scope."
+    },
+    {
+      "name": "update_account_group",
+      "toolset": "groups-templates",
+      "description": "Update an account group: name, parentGroupId (a group id to nest it under that group, null for the top level) and logo. Requires finance:write scope."
     },
     {
       "name": "update_transaction_group",
@@ -1227,6 +1313,11 @@
       "description": "Add currencies to the ones the user holds, so accounts and transactions can use them. Requires finance:write scope."
     },
     {
+      "name": "change_base_currency",
+      "toolset": "currencies",
+      "description": "Set the base (reporting) currency. Requires finance:write scope."
+    },
+    {
       "name": "create_custom_currency",
       "toolset": "currencies",
       "description": "Define a custom currency for the user (points, crypto tokens, a local unit). Requires finance:write scope."
@@ -1245,6 +1336,11 @@
       "name": "delete_user_currency",
       "toolset": "currencies",
       "description": "Stop holding a currency. Requires finance:delete scope."
+    },
+    {
+      "name": "get_base_currency_change_status",
+      "toolset": "currencies",
+      "description": "Get the state of the base-currency change started by change_base_currency: idle (none ran or it aged out), queued, running (with its current step), completed (with the counts of what was recalculated) or failed (with the reason)."
     },
     {
       "name": "get_currency_rate_history",
@@ -1345,6 +1441,36 @@
       "name": "unlink_account_from_bank_connection",
       "toolset": "imports",
       "description": "Disconnect a bank-connected account from its bank. Requires finance:write scope."
+    },
+    {
+      "name": "dismiss_notification",
+      "toolset": "settings",
+      "description": "Dismiss a notification: it leaves the default list of get_notifications and stops counting as unread. Requires finance:write scope."
+    },
+    {
+      "name": "get_notifications",
+      "toolset": "settings",
+      "description": "List the user's in-app notifications, newest first (budget alerts, reminders, bank sync messages, release notes), dismissed ones only by status."
+    },
+    {
+      "name": "get_user_settings",
+      "toolset": "settings",
+      "description": "Read the user's app settings: language, time zone and clock, notification preferences, dashboard, sidebar and table layout, saved views, import and bank sync options, and the FIRE planner inputs."
+    },
+    {
+      "name": "mark_notifications_read",
+      "toolset": "settings",
+      "description": "Mark notifications read: one by notificationId, returning { success } (false for an unknown id), else all unread, returning { updated } with the count. Requires finance:write scope."
+    },
+    {
+      "name": "update_chat_settings",
+      "toolset": "settings",
+      "description": "Change the AI chat settings. Requires finance:write scope."
+    },
+    {
+      "name": "update_user_settings",
+      "toolset": "settings",
+      "description": "Change the user's app settings. Requires finance:write scope."
     }
   ],
   "prompts": [

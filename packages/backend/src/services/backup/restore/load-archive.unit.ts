@@ -219,6 +219,49 @@ describe('loadBackupArchive money format', () => {
     expect(archive.data.get('transactions')).toEqual([{ id: 'a', amount: '15.500000000000000000', refAmount: null }]);
   });
 
+  it.each([2, 3])(
+    'keeps the decimal money of a fork format version %i archive, recognised by its custom currency file',
+    async (formatVersion) => {
+      const buffer = await buildArchiveFromFiles({
+        files: {
+          'data/transactions.json': JSON.stringify([
+            { id: 'a', amount: '15.500000000000000000', refAmount: '1.200000000000000000', refAmountMissing: false },
+          ]),
+          'data/trackers.json': JSON.stringify([{ id: 't', type: 'category', limitAmount: '50.000000000000000000' }]),
+          'data/tracker-categories.json': JSON.stringify([{ trackerId: 't', categoryId: 'c' }]),
+          'reference/custom-currencies.json': '[]',
+        },
+        formatVersion,
+      });
+
+      const archive = await loadBackupArchive({ fileContent: buffer.toString('base64') });
+
+      expect(archive.data.get('transactions')).toEqual([
+        { id: 'a', amount: '15.500000000000000000', refAmount: '1.200000000000000000' },
+      ]);
+      expect(archive.data.get('trackers')).toEqual([
+        { id: 't', limitAmount: '50.000000000000000000', rulesEnabled: true, rulesCleanup: true, rulesSyncedAt: null },
+      ]);
+    },
+  );
+
+  it('keeps the decimal money of a fork format version 2 archive that still carries the budget names', async () => {
+    const buffer = await buildArchiveFromFiles({
+      files: {
+        'data/transactions.json': JSON.stringify([{ id: 'a', amount: '15.500000000000000000' }]),
+        'data/budgets.json': JSON.stringify([{ id: 't', limitAmount: '50.000000000000000000' }]),
+      },
+      formatVersion: 2,
+    });
+
+    const archive = await loadBackupArchive({ fileContent: buffer.toString('base64') });
+
+    expect(archive.data.get('transactions')).toEqual([{ id: 'a', amount: '15.500000000000000000' }]);
+    expect(archive.data.get('trackers')).toEqual([
+      expect.objectContaining({ id: 't', limitAmount: '50.000000000000000000' }),
+    ]);
+  });
+
   it('rejects a version newer than this app writes', async () => {
     const buffer = await buildArchiveFromFiles({
       files: { 'data/transactions.json': rows },

@@ -55,7 +55,7 @@ import { HIGH_IMPACT_TOOLS, PREVIEW_RESOLVER_NAMES } from './rules';
 const EN_CHAT_PATH = path.resolve(__dirname, '../../../../../frontend/src/i18n/locales/chunks/en/pages/chat.json');
 
 /** The schema budget for the core catalog tools every chat step sends (reads); the rest is found through `find_capabilities`. */
-const CORE_SCHEMA_BUDGET_BYTES = 21 * 1024;
+const CORE_SCHEMA_BUDGET_BYTES = 22 * 1024;
 
 /** The write tools a turn with an attachment or earlier cards starts with, on top of the core. */
 const WRITE_PRELOAD_SCHEMA_BUDGET_BYTES = 34 * 1024;
@@ -533,13 +533,14 @@ describe('chat capability drift', () => {
     });
 
     // Check 9
-    it('never makes a red, egress or standalone card safe, however perfect it is otherwise', async () => {
+    it('never makes a red, egress, standalone or settings card safe, however perfect it is otherwise', async () => {
       const cards = await buildCards();
       expect(cards).toHaveLength(capabilities().length);
 
       for (const { name, card } of cards) {
         const policy = policyOf({ name });
-        const unsafe = card.danger !== 'none' || card.egress !== undefined || policy.standalone;
+        const unsafe =
+          card.danger !== 'none' || card.egress !== undefined || policy.standalone || card.kind === 'settings';
         if (!unsafe) continue;
 
         expect([name, card.canApply.ok, card.safe]).toEqual([name, true, false]);

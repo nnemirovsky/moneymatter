@@ -51,6 +51,10 @@ export const ROUTE_CHAT_CONTEXT: Readonly<Record<string, RouteChatContext>> = {
   [ROUTES_NAMES.accounts]: page('accounts'),
   [ROUTES_NAMES.account]: entity('account', 'id'),
   [ROUTES_NAMES.accountsVehicleDetails]: entity('vehicle', 'id'),
+  [ROUTES_NAMES.accountIosAutomation]: sensitive(
+    'iosAutomation',
+    'Ingest tokens, setup codes and the Cloudflare Access headers are shown on this page.',
+  ),
   [ROUTES_NAMES.accountIntegrationDetails]: entity('bankConnection', 'connectionId'),
   [ROUTES_NAMES.bankCallback]: sensitive('bankCallback', "The bank's authorization code arrives in the URL."),
   [ROUTES_NAMES.plaidCallback]: sensitive('bankCallback', 'The state of the bank sign-in arrives in the URL.'),

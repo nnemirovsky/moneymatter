@@ -17,9 +17,14 @@ const replace = vi.fn();
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push, replace }) }));
 vi.mock('@/composable/data-queries/chat', () => ({ useChatThread: vi.fn() }));
 
-const thread = ref<{ id: string; title: string; usage: object; expiresAt: string | null; pinned: boolean } | null>(
-  null,
-);
+const thread = ref<{
+  id: string;
+  title: string;
+  usage: object;
+  expiresAt: string | null;
+  pinned: boolean;
+  kind?: string;
+} | null>(null);
 
 // Both reach into the API layer; their own suites cover them.
 vi.mock('@/components/chat/chat-conversation.vue', async () => {
@@ -77,9 +82,10 @@ describe('Chat page', () => {
     route.params = {};
     route.query = {};
     thread.value = null;
-    vi.mocked(useChatThread).mockReturnValue({ thread: computed(() => thread.value) } as unknown as ReturnType<
-      typeof useChatThread
-    >);
+    vi.mocked(useChatThread).mockReturnValue({
+      thread: computed(() => thread.value),
+      cards: computed(() => ({})),
+    } as unknown as ReturnType<typeof useChatThread>);
   });
 
   it('shows the thread of the route in the conversation and the list', () => {
@@ -180,6 +186,38 @@ describe('Chat page', () => {
     };
 
     expect(mountPage().find('[data-testid="chat-expiry"]').text()).toBe('Kept until you delete it');
+  });
+
+  describe('automation inbox thread', () => {
+    const openInbox = () => {
+      route.name = ROUTES_NAMES.chatThread;
+      route.params = { threadId: 'inbox-1' };
+      thread.value = {
+        id: 'inbox-1',
+        title: 'Automation inbox',
+        usage: { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 },
+        expiresAt: null,
+        pinned: true,
+        kind: 'automationInbox',
+      };
+    };
+
+    it('shows no usage chip, and no archive or clear controls: the inbox prunes itself', () => {
+      openInbox();
+
+      const wrapper = mountPage();
+
+      expect(wrapper.find('[data-testid="usage"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="inbox-actions"]').exists()).toBe(false);
+    });
+
+    it('says the inbox is always pinned instead of promising a deletion date', () => {
+      openInbox();
+
+      expect(mountPage().find('[data-testid="chat-expiry"]').text()).toBe(
+        'Always pinned. Resolved items are cleared out on their own.',
+      );
+    });
   });
 
   it('toggles the history list in the narrow layout', async () => {

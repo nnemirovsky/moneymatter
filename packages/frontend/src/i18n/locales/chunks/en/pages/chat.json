@@ -24,7 +24,28 @@
       "archived": "Archived",
       "attachmentId": "Attachment",
       "autoAttachAccounts": "Attach new accounts automatically",
+      "bankSyncHoursUtc": "Bank sync hours (UTC)",
+      "calendarLayers": "Calendar layers",
+      "categoryOrder": "Category order",
+      "colorTheme": "Color theme",
+      "currencyDisplay": "Currency display",
+      "dashboard": "Dashboard",
+      "fire": "FIRE settings",
+      "forceIncludeScheduled": "Scheduled transactions in all widgets",
+      "includeSharedAccountsInSidebarTotal": "Shared accounts in the sidebar total",
+      "ios": "iOS settings",
       "limitKind": "Limit type",
+      "locale": "Language",
+      "matchTransfersWithManualAccounts": "Match transfers with manual accounts",
+      "mode": "Mode",
+      "newCurrencyCode": "New base currency",
+      "newParentGroupId": "New parent group",
+      "notificationId": "Notification",
+      "notifications": "Notification settings",
+      "parentGroupId": "Parent group",
+      "payday": "Billing cycle start",
+      "payeeExtractionUsesDescription": "Look for payees in the description",
+      "payeePromotionThreshold": "Payee promotion threshold",
       "rulesEnabled": "Add matching transactions automatically",
       "rulesCleanup": "Remove transactions that stop matching",
       "archivePromptDismissed": "Hide the archive prompt",
@@ -49,6 +70,8 @@
       "config": "Source settings",
       "countPrincipalAsSpending": "Count principal as spending",
       "confirmOverpay": "Confirm the overpayment",
+      "counterAccountId": "Other side account",
+      "counterAmount": "Other side amount",
       "createTransaction": "Create a transaction",
       "creditLimit": "Credit limit",
       "currencies": "Currencies",
@@ -61,6 +84,7 @@
       "dayOfMonth": "Day of month",
       "dealId": "Deal",
       "decimals": "Decimal places",
+      "defaultAccountId": "Default account",
       "defaultCarryPct": "Default carry (%)",
       "defaultCategoryId": "Default category",
       "defaultEntryFeePct": "Default entry fee (%)",
@@ -76,6 +100,7 @@
       "destinationAccountId": "Destination account",
       "destinationAmount": "Destination amount",
       "destinationTransactionId": "Destination transaction",
+      "direction": "Direction",
       "displayCurrencyCode": "Display currency",
       "dueDate": "Due date",
       "effectiveFrom": "Effective from",
@@ -112,12 +137,21 @@
       "gpCarryOverride": "GP carry override",
       "grossAmount": "Gross amount",
       "groupId": "Group",
+      "groups": "Groups",
+      "hideSmartTrackingTip": "Hide smart tracking tip",
+      "hideZeroBalances": "Hide zero balances",
+      "hourCycle": "Clock",
       "hurdlePct": "Hurdle (%)",
       "icon": "Icon",
       "id": "Record",
       "ids": "Records",
       "ignoredCategoryIds": "Ignored categories",
       "ignoredNameId": "Ignored name",
+      "import": "Import settings",
+      "importPendingBankTransactions": "Import pending bank transactions",
+      "inboxKeepResolved": "Resolved inbox items to keep",
+      "includeCreditLimitInStats": "Include the credit limit in stats",
+      "incomeCategoryIds": "Income categories",
       "ignoreFuture": "Also ignore these names in future",
       "incomeTransactionId": "Income transaction",
       "initialBalance": "Initial balance",
@@ -125,8 +159,8 @@
       "interests": "Interest parts",
       "interestRate": "Interest rate",
       "intervalN": "Interval",
-      "intervalCount": "Interval count",
-      "intervalUnit": "Interval unit",
+      "intervalCount": "Repeat every",
+      "intervalUnit": "Repeat unit",
       "investmentDate": "Investment date",
       "isActive": "Active",
       "isAdjustment": "Is an adjustment",
@@ -209,18 +243,27 @@
       "repeatUnit": "Repeat unit",
       "replace": "Replace the existing one",
       "replaceWithCategoryId": "Replace with category",
+      "requestId": "Automation payment",
       "residualTarget": "Balance correction",
       "resetOverrides": "Reset overrides",
+      "retentionDays": "Chat history kept (days)",
       "salvageFloorPct": "Salvage floor (%)",
+      "savedPivotViews": "Saved pivot views",
+      "savedTransactionViews": "Saved transaction views",
+      "savingsCategoryIds": "Savings categories",
       "scope": "Scope",
       "searchResult": "Security",
-      "secondAnchorDay": "Second anchor day",
+      "secondAnchorDay": "Second payment day",
       "securedByAccountId": "Secured by",
       "securityId": "Security",
       "settlementAmount": "Settlement amount",
       "settlementCurrencyCode": "Settlement currency",
       "settlementFees": "Settlement fees",
       "settlementRate": "Settlement rate",
+      "showPayeeLogos": "Show payee logos",
+      "showSupportButton": "Show the support button",
+      "sidebarNav": "Sidebar navigation",
+      "sidebarSections": "Sidebar sections",
       "sortOrder": "Sort order",
       "sourceId": "Source payee",
       "splitId": "Split",
@@ -231,6 +274,7 @@
       "stopAtBalance": "Stop at balance",
       "subscriptionId": "Subscription",
       "suggestionAnswers": "Suggestion answers",
+      "suggestionId": "Duplicate suggestion",
       "suggestionIds": "Suggestions",
       "survivorId": "Transaction to keep",
       "symbol": "Symbol",
@@ -241,10 +285,14 @@
       "targetCompany": "Target company",
       "targetDate": "Target date",
       "targetId": "Target payee",
+      "taxCategoryIds": "Tax categories",
       "templateId": "Template",
       "termMonths": "Term (months)",
       "text": "Text",
       "time": "Date and time",
+      "timeZone": "Time zone",
+      "timezone": "Time zone",
+      "timeZoneSource": "Time zone source",
       "toAmount": "To amount",
       "toCurrencyCode": "To currency",
       "toPortfolioId": "To portfolio",
@@ -257,6 +305,9 @@
       "transferNature": "Transfer nature",
       "trim": "Trim",
       "type": "Type",
+      "ui": "Interface settings",
+      "ungroupedLineIds": "Ungrouped lines",
+      "unrealizedLossAlerts": "Unrealized loss alerts",
       "vehicleClass": "Vehicle class",
       "vehicleId": "Vehicle",
       "vehicleType": "Vehicle type",
@@ -266,7 +317,8 @@
       "weekendShift": "Weekend shift",
       "withSuggestedLines": "Add suggested lines",
       "year": "Year",
-      "zeroSum": "Zero-sum budget"
+      "zeroSum": "Zero-sum budget",
+      "notificationSource": "Source"
     },
     "entities": {
       "transaction": "transaction",
@@ -304,16 +356,23 @@
       "budgetPlanLineGoal": "budget line goal",
       "ventureEventLink": "venture event link",
       "attachment": "attachment",
-      "bankConnection": "bank connection"
+      "bankConnection": "bank connection",
+      "notification": "notification",
+      "userSettings": "settings",
+      "ingestRequest": "automation payment",
+      "notificationSource": "notification source"
     },
     "cards": {
+      "sameBaseCurrency": "This is already the base currency.",
       "title": {
         "create": "Create {entity}",
         "update": "Update {entity}",
+        "addDetails": "Add details to {entity}",
         "delete": "Delete {entity}",
         "bulk": "Bulk change: {entity}",
         "merge": "Merge {entity}",
         "link": "Change links: {entity}",
+        "settings": "Change {entity}",
         "action": "Run action: {entity}"
       },
       "status": {
@@ -336,7 +395,11 @@
         "expired": "This change expired before it was approved. Ask again if you still want it.",
         "unknown": "The result of this change is unknown. Check whether it happened before asking again.",
         "failed": "This change could not be applied. Nothing was changed.",
-        "stale": "Your data changed after this was proposed. Refresh the card to see the current version."
+        "stale": "Your data changed after this was proposed. Refresh the card to see the current version.",
+        "resolvedElsewhere": "Settled somewhere else, so this item is closed."
+      },
+      "statusBadge": {
+        "resolvedElsewhere": "Closed"
       },
       "actions": {
         "approve": "Approve",
@@ -355,6 +418,7 @@
       "fromCard": "From the card “{title}”",
       "yes": "Yes",
       "no": "No",
+      "retentionNever": "Never deleted",
       "noValue": "Not set",
       "affected": {
         "goalAccounts": "Linked accounts ({count})",
@@ -493,7 +557,8 @@
       "nothingToLink": "These transactions are already linked to this subscription, so there is nothing to link",
       "mergeSelf": "A payee cannot be merged into itself.",
       "ignoredNameCollides": "This name still belongs to a payee. Ignoring it changes nothing unless that payee is deleted too.",
-      "reconciliationRefused": "Planned rows, transfers and refund-linked rows cannot be removed or merged as duplicates.",
+      "reconciliationRefused": "Balance adjustments, planned rows (other than payments logged by iOS Automation), transfers and refund-linked rows cannot be removed or merged as duplicates.",
+      "reconciliationPlannedSurvivor": "A planned payment cannot be the one that stays when it is merged with a booked row. Keep the booked row.",
       "periodAlreadyOpen": "This period is already open.",
       "notTrashable": {
         "payment": "This transaction belongs to a payment, so it can't go to Trash until it leaves the payment.",
@@ -523,13 +588,19 @@
         "fixedAmount": "Fixed amount",
         "pair": "Pair",
         "rate": "Rate",
-        "linkedTo": "Linked to"
+        "linkedTo": "Linked to",
+        "effectiveDate": "Effective date",
+        "source": "Source"
       },
       "appliedToast": "Change applied",
       "enumValues": {
         "transactionType": {
           "expense": "Expense",
           "income": "Income"
+        },
+        "direction": {
+          "debit": "Money out",
+          "credit": "Money in"
         },
         "transferNature": {
           "not_transfer": "Not a transfer",
@@ -567,6 +638,12 @@
           "annual": "Yearly",
           "custom": "Custom"
         },
+        "mode": {
+          "approved": "Approve as a payment source",
+          "muted": "Mute",
+          "context": "Context only",
+          "pending": "waiting for approval"
+        },
         "intervalUnit": {
           "day": "Days",
           "week": "Weeks",
@@ -574,18 +651,64 @@
           "year": "Years"
         }
       },
+      "ingestAlreadyConfirmed": "This payment is already confirmed.",
+      "ingestRequestSettled": "This payment is not waiting any more.",
+      "ingestAccountRequired": "Choose the account to log this payment on.",
+      "ingest": {
+        "title": "Log this payment?",
+        "income": "Income",
+        "expense": "Expense",
+        "payee": "Payee",
+        "merchant": "Merchant",
+        "newPayee": "New payee, created when you approve",
+        "newPayeePlaceholder": "New: {name}",
+        "categoryDefault": "No category matched yet; the AI may still pick one.",
+        "source": "From app",
+        "card": "Card",
+        "time": "Time",
+        "note": "Why it waits",
+        "account": "Log to",
+        "accountPlaceholder": "Choose an account",
+        "noteLabel": "Note",
+        "notePlaceholder": "Add a note",
+        "accountHint": "Pick the account first. Nothing is logged without it.",
+        "accountOptionalHint": "Optional. Approving logs it on the account found for this card. Pick one to log it elsewhere. Approve all safe leaves it for you until you do.",
+        "learnCard": "Future {source} payments ending {digits} will go to {account}.",
+        "learnCardNamed": "Future payments on {card} will go to {account}.",
+        "learnSource": "Future {source} payments will go to {account}.",
+        "siblings": "{count} other waiting payment will be logged on {account} too, and wait for your OK. | {count} other waiting payments will be logged on {account} too, and wait for your OK.",
+        "unknownCounterparty": "Unknown",
+        "alsoSeenIn": "The same payment was also reported by {sources}. Approving links those cards to this account too.",
+        "exchange": "Exchange",
+        "rate": "Rate",
+        "conversionRate": "1 {from} = {rate} {to}",
+        "fromAccount": "Money left",
+        "toAccount": "Money arrived",
+        "conversionHint": "Your bank told of this exchange in two notifications. Approving logs both and links them as one transfer between these accounts.",
+        "transfer": "Transfer",
+        "swapAccounts": "Swap",
+        "counterAmountLabel": "Amount in {currency}",
+        "counterAmountPlaceholder": "Enter the amount in {currency}",
+        "transferHint": "Looks like a transfer between your accounts. Approving logs both sides as one transfer.",
+        "transferIncompleteHint": "Choose both accounts, and the amount when their currencies differ, to log the transfer.",
+        "logAsPayment": "Log as a payment instead",
+        "logAsTransfer": "Log as a transfer"
+      },
       "paymentLegs": {
         "account": "{name}: {amount}",
         "accountConverted": "{name}: {amount} ({paymentAmount})",
         "linked": "Linked: {name}"
       },
+      "sourceSettled": "This source is not waiting for approval any more.",
       "matchingRules": {
         "none": "No rules",
         "note": "Note contains {values}",
         "amount": "Amount from {min} to {max}",
         "amountCurrency": "Amount from {min} to {max} {currency}",
         "transactionType": "Type is {value}",
-        "account": "Account is {name}"
+        "account": "Account is {name}",
+        "payee": "Payee is {name}",
+        "dueDate": "Within {days} days of the due date"
       },
       "goal": {
         "now": "Now",
@@ -618,6 +741,7 @@
       "endpointDown": "The model endpoint did not answer. Check that it is running, then try again.",
       "unsupportedRequest": "This model could not handle the request. Pick another model at the top of the conversation.",
       "modelNotFound": "The model is not available on this connection. Pick another model at the top of the conversation.",
+      "quotaExhausted": "The subscription behind this model is out of credits. Pick another model below the message box, or top up the subscription.",
       "auth": "The provider rejected your credentials. Update the connection in Settings → AI.",
       "rateLimited": "The provider is limiting requests. Wait a minute and try again.",
       "temporary": "The provider had a temporary problem. Try again in a moment.",
@@ -641,6 +765,7 @@
       "updated": "The record was edited after this was proposed."
     },
     "warnings": {
+      "baseCurrencyBlocksEdits": "Every account and transaction is revalued, and other edits are blocked until it finishes.",
       "egress": "After you approve it, the server will send requests to {host}.",
       "targetsMissing": "{count} of the selected transactions were not found and are skipped. | {count} of the selected transactions were not found and are skipped.",
       "transferTwins": "{count} linked transfer transaction will go with them. | {count} linked transfer transactions will go with them.",
@@ -658,15 +783,19 @@
       "importRunning": "This import is still running.",
       "automationSkipped": "{count} selected transaction does not match the rule and is skipped. | {count} selected transactions do not match the rule and are skipped.",
       "revertDeletesTransaction": "Reverting this period also deletes the payment transaction it created.",
+      "ingestEstimate": "The amount on the suggested account, {amount} {currencyCode}, is an estimate from today's exchange rate. Enter the bank's figure if you know it.",
       "subscriptionAlreadyLinked": "{count} of these transactions is already linked to another subscription, so linking is refused until it is unlinked. | {count} of these transactions are already linked to another subscription, so linking is refused until they are unlinked.",
       "subscriptionAlreadyLinkedHere": "{count} of these transactions is already linked to this subscription. Remove it from this change first. | {count} of these transactions are already linked to this subscription. Remove them from this change first.",
       "subscriptionPaymentPart": "{count} of these transactions is a part of a payment. Link the main transaction of the payment instead. | {count} of these transactions are parts of a payment. Link the main transactions of their payments instead.",
       "subscriptionTypeMismatch": "{count} of these transactions is not of the same type (expense or income) as the subscription, so linking is refused. | {count} of these transactions are not of the same type (expense or income) as the subscription, so linking is refused.",
-      "subscriptionNotLinked": "{count} of these transactions is not linked to this subscription and stays as it is. | {count} of these transactions are not linked to this subscription and stay as they are."
+      "subscriptionNotLinked": "{count} of these transactions is not linked to this subscription and stays as it is. | {count} of these transactions are not linked to this subscription and stay as they are.",
+      "ingestConversionRate": "This exchange is at {rate} {to} per {from}, far from the {usual} you usually get between these accounts. Check the amounts.",
+      "ingestContextGuess": "Matched to this payment from a {service} notification about {store}, by a guess between several payments. Check the note and the category."
     },
     "notices": {
       "stepLimit": "Stopped after {limit} steps. Ask again to continue.",
       "cancelled": "Stopped at your request.",
+      "waitingForCli": "Waiting for a free Claude Code or Codex slot on this server. Your message will start as soon as one is free.",
       "noAnswer": "The assistant finished without an answer or a proposal. Ask again, or say what you want done.",
       "interrupted": "The server restarted, so this answer was cut short.",
       "toolCallLimit": "This message reached its limit of {limit} tool calls.",
@@ -674,6 +803,7 @@
       "thirdPartyReadLimit": "This message reached its limit of {limit} lookups in outside services.",
       "analysisLimit": "This message reached its limit of {limit} analyses.",
       "visualLimit": "This message reached its limit of {limit} charts and tables.",
+      "holdReleased": "Dropped a {amount} hold and its release at {source}.",
       "unknown": "Notice from the assistant."
     },
     "clarification": {
@@ -684,6 +814,7 @@
       "send": "Send answer",
       "answered": "Answered"
     },
+    "cliBusy": "All CLI slots on this instance are busy; try again in a minute.",
     "parts": {
       "toolCalls": {
         "title": "Details: {count} lookup | Details: {count} lookups",
@@ -726,7 +857,8 @@
         "rename": "Rename",
         "pin": "Pin",
         "unpin": "Unpin",
-        "delete": "Delete"
+        "delete": "Delete",
+        "more": "More actions"
       },
       "toasts": {
         "renamed": "Conversation renamed",
@@ -740,7 +872,8 @@
         "confirm": "Delete"
       },
       "expiresOn": "Deleted automatically on {date}",
-      "neverExpires": "Kept until you delete it"
+      "neverExpires": "Kept until you delete it",
+      "badge": "{count} new or waiting item | {count} new or waiting items"
     },
     "usage": {
       "chip": "{count} tokens",
@@ -773,6 +906,13 @@
         "label": "Page: {label}",
         "useThisPage": "Use this page"
       }
+    },
+    "queue": {
+      "title": "Queued",
+      "sendQueued": "Send queued",
+      "edit": "Edit queued message",
+      "remove": "Remove queued message",
+      "attachmentsExpired": "Attachments of an old queued message expired and were not sent."
     },
     "connection": {
       "label": "Model for this chat",
@@ -842,6 +982,7 @@
         "admin": "Admin",
         "calendar": "Calendar",
         "notification": "Notification",
+        "iosAutomation": "iOS Automation",
         "planBilling": "Plan and billing",
         "importCsv": "CSV import",
         "importStatement": "Statement import",
@@ -891,6 +1032,12 @@
       "resize": "Resize the AI chat panel",
       "openInPage": "Open in the AI chat page",
       "newChat": "New chat"
+    },
+    "inbox": {
+      "emptyTitle": "Nothing is waiting",
+      "emptyDescription": "Payments from your iOS automations and anything that needs your OK show up here.",
+      "pinnedNote": "Always pinned. Resolved items are cleared out on their own.",
+      "lockedHint": "MoneyMatter keeps the automation inbox pinned for good"
     }
   }
 }

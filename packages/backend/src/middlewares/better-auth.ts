@@ -39,7 +39,8 @@ export function invalidateAppUserCache({ authUserId }: { authUserId: string }): 
   return appUserCache.delete(`${APP_USER_CACHE_KEY_PREFIX}${authUserId}`);
 }
 
-const resolveAppUser = async ({ authUserId }: { authUserId: string }): Promise<AppUser | null> => {
+/** The app user behind an auth user id, read through the Redis cache. `null` when there is none. */
+export const resolveAppUser = async ({ authUserId }: { authUserId: string }): Promise<AppUser | null> => {
   const cacheKey = `${APP_USER_CACHE_KEY_PREFIX}${authUserId}`;
   const cached = await appUserCache.read(cacheKey);
   if (cached) return cached;

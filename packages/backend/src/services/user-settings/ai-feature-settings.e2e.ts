@@ -32,6 +32,38 @@ const FEATURE = AI_FEATURE.categorization;
 const FIRST_MODEL_ID = `custom/${CUSTOM_ENDPOINT_MODEL}`;
 const SECOND_MODEL_ID = `custom/${SECOND_CONNECTION_MODEL}`;
 
+/** A connection whose endpoint lists its models, counting what the endpoint is asked. */
+const arrangeListingConnection = async () => {
+  const counts = { listings: 0, completions: 0 };
+  global.mswMockServer.use(
+    http.get(`${CUSTOM_ENDPOINT_LISTING_BASE_URL}/models`, () => {
+      counts.listings += 1;
+      return HttpResponse.json({
+        object: 'list',
+        data: CUSTOM_ENDPOINT_LISTED_MODELS.map((id) => ({ id, object: 'model' })),
+      });
+    }),
+    getCustomEndpointCallCountingMock({
+      baseUrl: CUSTOM_ENDPOINT_LISTING_BASE_URL,
+      onCall: () => {
+        counts.completions += 1;
+      },
+    }),
+  );
+  const connection = await helpers.createAiConnection({
+    provider: AI_PROVIDER.custom,
+    name: 'Listing server',
+    baseUrl: CUSTOM_ENDPOINT_LISTING_BASE_URL,
+    model: CUSTOM_ENDPOINT_MODEL,
+    raw: true,
+  });
+  // Saving the connection probed it already.
+  counts.listings = 0;
+  counts.completions = 0;
+
+  return { connection, counts };
+};
+
 describe('AI feature settings', () => {
   useSelfHostWithoutServerAiKeys();
 
@@ -163,6 +195,36 @@ describe('AI feature settings', () => {
       expect(otherFeature).toMatchObject({ isConfigured: false, connectionId: first.id });
     });
 
+    it.each([AI_FEATURE.notificationParsing, AI_FEATURE.duplicateMatching])(
+      'lists, pins and resets %s like any other feature',
+      async (feature) => {
+        const userId = await getTestUserId();
+        const first = await createFirstConnection();
+        const second = await createSecondConnection();
+
+        expect(await helpers.getAiFeatureConfig({ feature, raw: true })).toMatchObject({
+          feature,
+          isConfigured: false,
+          servedBy: 'connection',
+          connectionId: first.id,
+        });
+
+        const pinned = await helpers.setAiFeatureConfig({ feature, connectionId: second.id, raw: true });
+        expect(pinned).toMatchObject({
+          feature,
+          isConfigured: true,
+          servedBy: 'connection',
+          connectionId: second.id,
+          modelId: SECOND_MODEL_ID,
+        });
+        expect(await readStoredFeatureConfigs({ userId })).toEqual([{ feature, connectionId: second.id }]);
+
+        const reset = await helpers.resetAiFeatureConfig({ feature, raw: true });
+        expect(reset).toMatchObject({ isConfigured: false, connectionId: first.id });
+        expect(await readStoredFeatureConfigs({ userId })).toEqual([]);
+      },
+    );
+
     it('makes no outbound call when a feature is pointed at a connection', async () => {
       await createFirstConnection();
       const second = await createSecondConnection();
@@ -232,38 +294,6 @@ describe('AI feature settings', () => {
         beforeEach(() => {
           clearServedModelsCache();
         });
-
-        /** A connection whose endpoint lists its models, counting what the endpoint is asked. */
-        const arrangeListingConnection = async () => {
-          const counts = { listings: 0, completions: 0 };
-          global.mswMockServer.use(
-            http.get(`${CUSTOM_ENDPOINT_LISTING_BASE_URL}/models`, () => {
-              counts.listings += 1;
-              return HttpResponse.json({
-                object: 'list',
-                data: CUSTOM_ENDPOINT_LISTED_MODELS.map((id) => ({ id, object: 'model' })),
-              });
-            }),
-            getCustomEndpointCallCountingMock({
-              baseUrl: CUSTOM_ENDPOINT_LISTING_BASE_URL,
-              onCall: () => {
-                counts.completions += 1;
-              },
-            }),
-          );
-          const connection = await helpers.createAiConnection({
-            provider: AI_PROVIDER.custom,
-            name: 'Listing server',
-            baseUrl: CUSTOM_ENDPOINT_LISTING_BASE_URL,
-            model: CUSTOM_ENDPOINT_MODEL,
-            raw: true,
-          });
-          // Saving the connection probed it already.
-          counts.listings = 0;
-          counts.completions = 0;
-
-          return { connection, counts };
-        };
 
         it('checks a model against the provider listing, without a generate call', async () => {
           const { connection, counts } = await arrangeListingConnection();

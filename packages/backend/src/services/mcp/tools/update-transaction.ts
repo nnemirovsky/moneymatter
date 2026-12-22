@@ -1,5 +1,7 @@
 import { TRANSACTION_TRANSFER_NATURE } from '@bt/shared/types';
-import { recordId } from '@common/lib/zod/custom-types';
+import { timeInputSchema } from '@common/lib/time-zones/resolve-time-input';
+import { resolveUserTimeInput } from '@common/lib/time-zones/resolve-user-time';
+import { ianaTimeZone, recordId } from '@common/lib/zod/custom-types';
 import { Money } from '@common/types/money';
 import {
   updateTransactionBodySchema,
@@ -16,7 +18,7 @@ export const updateTransactionTool = defineTool({
   toolset: 'core',
   access: 'write',
   description:
-    'Update an existing transaction by ID. Send only the fields to change. tagIds: null or [] clears all tags. Pass splits: null to clear all splits. Use payeeId to link an existing payee, or payeeId: null to clear it. Use originalAmount + originalCurrencyCode for the cost in an invoice currency other than the account currency. Use paymentLegs to change which accounts a multi-account payment is paid from.',
+    'Update an existing transaction by ID. Call it only for a record you have read and whose amount, date, payee and account match what the user described; if any of them differ, say so and ask instead of updating. Send only the fields to change. tagIds: null or [] clears all tags. Pass splits: null to clear all splits. Use payeeId to link an existing payee, or payeeId: null to clear it. Use originalAmount + originalCurrencyCode for the cost in an invoice currency other than the account currency. Use paymentLegs to change which accounts a multi-account payment is paid from.',
   input: {
     id: recordId().describe('ID of the transaction to update'),
     accountId: shape.accountId.describe('Move transaction to a different account'),
@@ -34,7 +36,15 @@ export const updateTransactionTool = defineTool({
       .optional()
       .describe('Transfer type'),
     categoryId: shape.categoryId.describe('New category ID'),
-    time: shape.time.describe('New date/time as ISO 8601 string'),
+    time: timeInputSchema()
+      .optional()
+      .describe("User's local wall time, no offset (2026-10-21T16:00); Z/offset = exact instant. Not UTC"),
+    timeZone: ianaTimeZone()
+      .nullable()
+      .optional()
+      .describe(
+        "IANA zone to record; null clears. Default: keep the row zone (confirming a plan with no zone records the user's current zone)",
+      ),
     note: shape.note.describe('New note. Pass null to clear'),
     destinationAccountId: shape.destinationAccountId.describe('For transfers: new destination account ID'),
     destinationAmount: shape.destinationAmount.describe(
@@ -81,11 +91,15 @@ export const updateTransactionTool = defineTool({
     loanInterest: shape.loanInterest.describe('Loan payment interest as in create_transaction; null clears it'),
   },
   validate: ({ args }) => {
-    const { id, ...fields } = args;
+    const { id, time, timeZone, ...fields } = args;
     // The transfer, split and original-currency rules span fields, so they run on the REST body schema.
-    return { id, body: updateTransactionBodySchema.parse(fields) };
+    const body = updateTransactionBodySchema.parse(fields);
+    // An emptied note (a chat card's Edit leaves "") clears it.
+    return { id, time, timeZone, body: { ...body, note: body.note?.trim() === '' ? null : body.note } };
   },
-  run: async ({ userId, args: { id, body } }) => {
+  run: async ({ userId, args: { id, time, timeZone, body } }) => {
+    const when = await resolveUserTimeInput({ userId, mode: 'update', value: time, timeZone });
+
     const result = await updateTransaction({
       id,
       userId,
@@ -95,7 +109,8 @@ export const updateTransactionTool = defineTool({
       paymentType: body.paymentType,
       transferNature: body.transferNature,
       categoryId: body.categoryId,
-      time: body.time ? new Date(body.time) : undefined,
+      time: when.time,
+      ...(when.timeZone !== undefined ? { timeZone: when.timeZone } : {}),
       note: body.note,
       destinationAccountId: body.destinationAccountId,
       destinationAmount: body.destinationAmount !== undefined ? Money.fromDecimal(body.destinationAmount) : undefined,

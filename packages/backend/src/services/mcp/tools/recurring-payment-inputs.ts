@@ -7,11 +7,12 @@ import { z } from 'zod';
 const MATCHING_RULES_DESCRIPTION = [
   'Rules that auto-link imported or new transactions to this recurring payment: { rules: [...] }. { "rules": [] } turns auto-matching off (link by hand). A transaction is linked when EVERY rule passes (AND), the recurring payment is active, its transactionType matches and, if it has an accountId, the account matches. Rules also drive the 12-month historical suggestions. They cannot be combined with autoRecord=true.',
   'Rule shapes:',
-  '- { "field": "note", "operator": "contains_any", "value": ["netflix", "nflx"] }: the note contains any keyword (case-insensitive), 1+ non-empty keywords.',
+  '- { "field": "note", "operator": "contains_any", "value": ["netflix", "nflx"] }: the note contains any keyword as a whole word or phrase, case-insensitive ("gas" misses "Gastroenterologist"), 1+ non-empty keywords.',
   '- { "field": "amount", "operator": "between", "value": { "min": 9, "max": 11 }, "currencyCode": "USD" }: absolute amount within the decimal bounds, inclusive. Without currencyCode amounts are compared in each transaction currency; with it other currencies are converted first and get 5% tolerance.',
   '- { "field": "transactionType", "operator": "equals", "value": "expense" | "income" }',
   '- { "field": "accountId", "operator": "equals", "value": "<account uuid>" }',
-  '- { "field": "payeeId", "operator": "equals", "value": "<payee uuid>" }: the transaction has this payee. Deleting the payee clears all of the recurring payment rules (matching turns off); merging it moves the rule to the target payee.',
+  '- { "field": "dueDate", "operator": "within_days", "value": 3 }: within 0-31 days either side of a scheduled due date (dueDate repeated by frequency, month ends clamped). Needs a dueDate; pair it with a payee or amount rule.',
+  '- { "field": "payeeId", "operator": "equals", "value": "<payee uuid>" }: the transaction has this payee; add an amount rule to tell its fixed charge from other purchases. Payments without a note can only match by payee. Deleting the payee clears all of the recurring payment rules (matching turns off); merging it moves the rule to the target payee.',
 ].join('\n');
 
 export const recurringPaymentMatchingRulesInput = matchingRulesSchema.optional().describe(MATCHING_RULES_DESCRIPTION);

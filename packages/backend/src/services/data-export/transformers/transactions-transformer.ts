@@ -1,3 +1,4 @@
+import { zoneOffsetMinutes } from '@bt/shared/time-zone';
 import { type CurrencyMeta, RecordId, TRANSACTION_TRANSFER_NATURE, TRANSACTION_TYPES } from '@bt/shared/types';
 import type { Money } from '@common/types/money';
 import { logger } from '@js/utils';
@@ -16,6 +17,7 @@ import Transactions from '@models/transactions.model';
 import { getCategoryPathNames } from '@services/categories/category-hierarchy';
 import { attachTransactionCurrencyMeta } from '@services/currencies/effective-currency';
 import { getAccessibleAccountIdsForUser } from '@services/sharing/auth/get-accessible-account-ids.service';
+import { getUserTimezone } from '@services/user-settings/get-user-timezone';
 import { Op } from 'sequelize';
 
 import type { ExportDateRange, TransactionRow } from '../types';
@@ -63,6 +65,27 @@ function describeTransaction({
   return `${date} ${accountName} ${signed} ${tx.currencyCode}`;
 }
 
+const pad = (value: number) => String(value).padStart(2, '0');
+
+/** The instant as ISO 8601 with an offset: the row's own offset when it has one, else the user's zone at that instant. */
+function formatLocalTime({
+  tx,
+  userZone,
+}: {
+  tx: { time: Date | string; utcOffsetMinutes: number | null };
+  userZone: string;
+}): string {
+  const instant = new Date(tx.time);
+  if (Number.isNaN(instant.getTime())) return '';
+
+  const offsetMinutes = tx.utcOffsetMinutes ?? zoneOffsetMinutes({ zone: userZone, instant });
+  const local = new Date(instant.getTime() + offsetMinutes * 60_000);
+  const sign = offsetMinutes < 0 ? '-' : '+';
+  const abs = Math.abs(offsetMinutes);
+
+  return `${local.toISOString().slice(0, 19)}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
 export async function transformTransactions({
   userId,
   dateRange,
@@ -87,6 +110,8 @@ export async function transformTransactions({
     order: [['time', 'ASC']],
   });
   if (transactions.length === 0) return [];
+
+  const userZone = await getUserTimezone({ userId });
 
   const txIds = transactions.map((t) => t.id);
   const accountIds = [...new Set(transactions.map((t) => t.accountId).filter((id): id is RecordId => Boolean(id)))];
@@ -408,6 +433,8 @@ export async function transformTransactions({
       subscription: subNameByTxId.get(tx.id) ?? '',
       isPlanned: tx.isPlanned,
       excludeFromStats: tx.excludeFromStats,
+      timeZone: tx.timeZone ?? '',
+      localTime: formatLocalTime({ tx, userZone }),
     };
   });
 }

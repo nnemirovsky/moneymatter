@@ -68,6 +68,7 @@ export function createAskClarificationTool({ ctx }: { ctx: ChatToolContext }) {
         },
       });
       await ctx.run.textPolicy.cardCreated();
+      ctx.run.onAwaitingClarification?.();
 
       return toolSuccess({ text: `The question is shown to the user. ${CLARIFICATION_WAITING_MESSAGE}` });
     },

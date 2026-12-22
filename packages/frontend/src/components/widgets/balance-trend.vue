@@ -210,6 +210,7 @@
 
 <script lang="ts" setup>
 import { loadSubscriptionOccurrences } from '@/api/subscriptions';
+import { viewingDayBoundIso, viewingNow } from '@/js/helpers/time-zone';
 import { loadTransactions } from '@/api/transactions';
 import type { DashboardWidgetConfig } from '@/api/user-settings';
 import { VUE_QUERY_CACHE_KEYS } from '@/common/const';
@@ -244,7 +245,7 @@ import { useAccountsStore, useCurrenciesStore } from '@/stores';
 import { MAX_SUBSCRIPTION_OCCURRENCES_RANGE_DAYS, SORT_DIRECTIONS } from '@bt/shared/types';
 import { useQuery } from '@tanstack/vue-query';
 import * as d3 from 'd3';
-import { addDays, differenceInDays, endOfDay, format, isSameMonth, min, startOfDay, subDays } from 'date-fns';
+import { addDays, differenceInDays, format, isSameMonth, min, startOfDay, subDays } from 'date-fns';
 import { ChartLineIcon } from '@lucide/vue';
 import { storeToRefs } from 'pinia';
 import type { Ref } from 'vue';
@@ -710,7 +711,7 @@ const isProjectionEligible = computed(
   () => selectedBalanceType.value.value === 'total' || selectedBalanceType.value.value === 'accounts',
 );
 const isPeriodEndCurrentOrFuture = computed(
-  () => startOfDay(props.selectedPeriod.to).getTime() >= startOfDay(new Date()).getTime(),
+  () => startOfDay(props.selectedPeriod.to).getTime() >= startOfDay(viewingNow()).getTime(),
 );
 
 // The widget previews where the period lands, not every plan, so it reads a bounded slice.
@@ -726,7 +727,7 @@ const { data: pendingPlans, error: pendingPlansError } = useQuery({
       offset: 0,
       limit: PENDING_PLANS_LIMIT,
       order: SORT_DIRECTIONS.asc,
-      to: endOfDay(props.selectedPeriod.to).toISOString(),
+      to: viewingDayBoundIso({ date: props.selectedPeriod.to, edge: 'end' }),
     }),
   staleTime: Infinity,
   placeholderData: (prevData) => prevData,
@@ -840,13 +841,12 @@ const { data: spikeTransactions, isLoading: isSpikeTransactionsLoading } = useQu
   queryKey: ['spike-transactions', selectedSpikeDate, spikeAccountIds],
   queryFn: async () => {
     if (!selectedSpikeDate.value || spikeAccountIds.value?.length === 0) return [];
-    const dateStart = localDayStart({ day: selectedSpikeDate.value });
-    const dateEnd = endOfDay(dateStart);
+    const spikeDay = localDayStart({ day: selectedSpikeDate.value });
     const transactions = await loadTransactions({
       offset: 0,
       limit: 20,
-      from: dateStart.toISOString(),
-      to: dateEnd.toISOString(),
+      from: viewingDayBoundIso({ date: spikeDay, edge: 'start' }),
+      to: viewingDayBoundIso({ date: spikeDay, edge: 'end' }),
       ...(spikeAccountIds.value && { accountIds: spikeAccountIds.value }),
     });
     // Sort by highest refAmount (base currency) so the biggest transactions show first
@@ -1315,7 +1315,7 @@ const renderChart = () => {
   if (projection.value) {
     const projectionGroup = g.append('g').attr('class', 'projection');
 
-    const todayTs = startOfDay(new Date()).getTime();
+    const todayTs = startOfDay(viewingNow()).getTime();
     const [domainStart, domainEnd] = xScale.domain() as [number, number];
     if (todayTs >= domainStart && todayTs < domainEnd) {
       projectionGroup

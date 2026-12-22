@@ -73,6 +73,7 @@
     "runNotFound": "Chat run not found",
     "runInProgress": "The assistant is still answering in this conversation. Wait for it to finish or stop it first.",
     "modelNeedsConnection": "Choose a connection to pick a model for it.",
+    "effortNotSupported": "The reasoning effort is not available for this model.",
     "includedModelUnavailable": "The included model is not available for chat. Pick one of your own connections.",
     "tooManyRuns": "Too many answers are in progress at once. Wait for one to finish and try again.",
     "attachmentsTooLarge": "The attachments of one message can be up to 25 MB in total. Send fewer or smaller files.",
@@ -89,7 +90,12 @@
     "cardUnavailable": "This card cannot be applied: its preview is missing or the change is not available in chat.",
     "cardNotChangeable": "This card can no longer be changed.",
     "confirmationRequired": "Confirm this change the way the card asks.",
-    "cardApplyFailed": "The change could not be applied."
+    "cardApplyFailed": "The change could not be applied.",
+    "inbox": {
+      "title": "Automation inbox",
+      "threadProtected": "The automation inbox stays pinned for good, so it cannot be unpinned or deleted. Resolved items are removed on their own, as set in Settings → AI → Chat.",
+      "noAssistant": "The assistant does not answer in the automation inbox. Open a regular conversation to ask it something."
+    }
   },
   "transactions": {
     "notFound": "Transaction not found",
@@ -192,8 +198,17 @@
       "cannotDeleteWithRefunds": "Cannot delete split that has refunds targeting it"
     },
     "reconciliation": {
-      "systemNotAllowed": "Only bank-connected transactions can be merged or removed.",
-      "plannedNotAllowed": "Planned transactions can't be merged or removed.",
+      "suggestionNotFound": "That suggestion no longer exists.",
+      "suggestionResolved": "That suggestion is already resolved, so it can't be dismissed.",
+      "plannedNotAllowed": "Planned transactions can't be merged or removed, except payments logged by iOS Automation.",
+      "plannedSurvivor": "A planned payment can't be the one to keep when it's merged with a booked transaction. Keep the booked one.",
+      "editConflict": {
+        "note": "Both transactions have a different note that you wrote. Keep one note, then merge.",
+        "category": "Both transactions have a different category that you picked. Align the categories before merging.",
+        "legacyCategory": "Both transactions have a different category that looks hand-picked. Align the categories before merging.",
+        "paymentType": "Both transactions have a different payment type that you set. Align them before merging.",
+        "payee": "Both transactions have a different payee that you assigned. Align the payees before merging."
+      },
       "transferNotAllowed": "Linked transfers can't be merged or removed. Unlink the transfer first.",
       "refundNotAllowed": "Refund-linked transactions can't be merged or removed. Unlink the refund first.",
       "survivorPending": "Pick the booked transaction as the one to keep. A pending survivor would stay stuck as pending.",
@@ -208,6 +223,7 @@
       "accountDisconnected": "Can't restore: the account is no longer connected to the bank.",
       "bankCheckUnsupported": "Checking with the bank is only available for Enable Banking accounts.",
       "notPending": "Only pending transactions can be kept as booked.",
+      "systemNotAllowed": "Balance adjustments can't be merged or removed.",
       "stuckPendingNotification": {
         "title": "Some card payments haven't cleared",
         "message_one": "1 transaction has been pending for over a week. Check it with your bank so your balance stays accurate.",
@@ -623,6 +639,8 @@
     "aiUnparseableResponse": "Failed to parse AI response. The output was not in expected format.",
     "aiTemporarilyUnavailable": "AI provider temporarily unavailable. Please try again later.",
     "aiSubscriptionLimitResetsAt": "Your {{label}} subscription usage limit is reached. It resets at {{resetTime}}.",
+    "aiQuotaExhaustedAccount": "Your AI account is out of credits. Top up the account or pick another model in AI settings.",
+    "aiQuotaExhaustedSubscription": "Your {{label}} subscription is out of credits. Top up the subscription or pick another model in AI settings.",
     "aiSubscriptionLimitReached": "Your {{label}} subscription usage limit is reached. Try again after it resets.",
     "aiRateLimited": "AI provider rate limit reached. Please try again in a few minutes.",
     "aiExtractionFailed": "AI extraction failed. Please try again.",
@@ -793,6 +811,7 @@
     "serverModelUnavailable": "The included MoneyMatter AI model isn't available on your plan.",
     "connectionModelNotOffered": "This AI model isn't offered by this connection's provider: {{model}}.",
     "includedModelHasNoChoice": "The included MoneyMatter AI model has a fixed model, so it can't be changed.",
+    "effortNotSupported": "The reasoning effort is not available for this model.",
     "connectionKeyNotInBackup": "API key isn't included in backups. Edit this model and enter the key again.",
     "customEndpointUnreachable": "Could not reach the endpoint. Check the base URL and make sure the server is running and reachable from the internet.",
     "customEndpointAuthFailed": "The endpoint rejected the API key. Check that the key is correct and has the required permissions.",
@@ -823,6 +842,97 @@
   },
   "middleware": {
     "tooManyRequests": "Too many requests. Please try again later."
+  },
+  "ingestTokens": {
+    "unauthorized": "The ingest token is missing, invalid or expired.",
+    "missingScope": "The ingest token does not allow this action.",
+    "tokenNotFound": "Ingest token not found."
+  },
+  "cardMappings": {
+    "mappingNotFound": "Card link not found.",
+    "labelTaken": "A card with this name is already linked.",
+    "labelEmpty": "The card name cannot be empty.",
+    "accountNotFound": "Account not found.",
+    "accountArchived": "An archived account cannot be linked to a card.",
+    "accountNotSupported": "Loan and vehicle accounts cannot be linked to a card.",
+    "currencyInvalid": "The currency code is not valid.",
+    "currencyMismatch": "A link for {{currencyCode}} needs an account in {{currencyCode}}.",
+    "currencyTaken": "This card already has an account for that currency.",
+    "digitsInvalid": "The last digits must be 4 to 8 digits.",
+    "digitsTaken": "These last digits belong to another card."
+  },
+  "ingest": {
+    "busy": "MoneyMatter is busy updating your currency. This payment wasn't saved, try again in a minute.",
+    "summary": {
+      "logged": "Logged {{amount}} at {{merchant}} → {{category}}",
+      "alreadyLogged": "Already logged {{amount}} at {{merchant}} → {{category}}",
+      "noted": "Noted {{amount}} at {{merchant}} → {{category}}; the bank sync will confirm it",
+      "categorizing": "categorizing…",
+      "uncategorized": "Uncategorized",
+      "unknownCard": "Not logged yet: link the card \"{{card}}\" in MoneyMatter → Accounts → iOS Automation",
+      "rateUnavailable": "Not logged yet: no {{from}}→{{to}} rate for {{date}}",
+      "processingFailed": "Not logged yet: MoneyMatter could not process it; retry it in Accounts → iOS Automation",
+      "dryRunCard": "Connected as {{username}}. Card \"{{card}}\" → {{account}}",
+      "dryRunCardNotLinked": "Connected as {{username}}. Card \"{{card}}\" is not linked yet",
+      "dryRunCards_one": "Connected as {{username}}. {{count}} card linked.",
+      "dryRunCards_other": "Connected as {{username}}. {{count}} cards linked.",
+      "queued": "Queued, will appear shortly",
+      "notificationLogged": "Notification logged",
+      "parkedNotification": "Needs your OK in MoneyMatter: {{summary}}",
+      "parkedNotificationAt": "at {{merchant}}",
+      "balanceGap": "Balance of {{account}} is off by {{amount}}: log the missing transaction?",
+      "sourceNotApproved": "Not logged yet: approve \"{{source}}\" as a payment source in MoneyMatter",
+      "aiUnavailable": "Not logged yet: add an AI model in MoneyMatter so it can read this notification",
+      "aiCapReached": "Not logged yet: this month's AI allowance is used up; retry it in MoneyMatter later",
+      "aiLimitReached": "Not logged yet: today's limit of AI-read notifications is reached; retry it in MoneyMatter later",
+      "aiQuotaWait": "Waiting: the AI quota of {{connection}} is used up. Retrying automatically (next try about {{time}}).",
+      "aiQuotaWaitStopped": "Waiting: the AI quota of {{connection}} is used up. No more automatic tries; retry it in MoneyMatter once the quota resets.",
+      "aiBusyWait": "Waiting: {{connection}} cannot take AI requests right now. Retrying automatically (next try about {{time}}).",
+      "aiBusyWaitStopped": "Waiting: {{connection}} could not take AI requests. No more automatic tries; retry it in MoneyMatter later.",
+      "contextAdded": "Added {{store}} to {{amount}} at {{merchant}}",
+      "contextAddedCategory": "Added {{store}} to {{amount}} at {{merchant}} → {{category}}",
+      "contextHeld": "{{store}} ({{service}}) is waiting for its payment"
+    },
+    "rejection": {
+      "invalidBody": "The request body must be a JSON object.",
+      "invalidIdempotencyKey": "The idempotency key must be 8 to 128 printable characters without spaces.",
+      "invalidSource": "The source must be 1 to 32 lowercase letters, digits or dashes.",
+      "invalidAmount": "The amount is missing or is not a valid number.",
+      "zeroAmount": "The amount is zero, so nothing was logged. Enter the payment by hand.",
+      "negativeAmount": "The amount is negative. Only expenses can be logged this way.",
+      "invalidCurrency": "The currency is not valid or is not available to you.",
+      "currencyConflict": "The currency code and the currency symbol in the amount disagree.",
+      "blankMerchant": "The merchant name is empty, so nothing was logged. Enter the payment by hand.",
+      "merchantTooLong": "The merchant name is longer than 200 characters.",
+      "blankCard": "The card name is missing.",
+      "cardTooLong": "The card name is longer than 100 characters.",
+      "nameTooLong": "The payment name is longer than 200 characters.",
+      "invalidTime": "The time must be an ISO 8601 date and time with an offset.",
+      "invalidTimeZone": "The time zone must be an IANA name such as Asia/Tbilisi.",
+      "timeInFuture": "The payment time is in the future.",
+      "timeTooOld": "The payment time is more than 30 days in the past.",
+      "invalidKind": "The kind must be \"walletTransaction\" or \"notification\".",
+      "rawTooLong": "The raw text is longer than 8 KB."
+    },
+    "idempotencyConflict": "This idempotency key was already used for a different payment.",
+    "requestDismissed": "This payment was dismissed in MoneyMatter.",
+    "aiConnectionUnavailable": "This AI connection is not available. Pick one that works in AI settings.",
+    "requestNotFound": "Card payment request not found.",
+    "requestNeedsApproval": "This payment needs your approval before it is logged. Confirm it to log it.",
+    "requestNotWaiting": "This payment is not waiting to be logged.",
+    "correctionNotOpen": "This payment has no open account suggestion.",
+    "correctionAccountNotOffered": "That account is not one the suggestion offers.",
+    "setupCodeUnusable": "The setup code cannot be built from these values. Shorten the ingest URL or the Cloudflare Access values.",
+    "rateLimited": "Too many notifications. Try again later.",
+    "alreadyConfirmed": "This payment is already confirmed.",
+    "confirmAmountNeeded": "The new account is in another currency. Enter the amount in that currency to move the payment.",
+    "accountRequired": "Choose the account to log this payment on.",
+    "conversionAccountsRequired": "Choose the account the money left and the account it arrived on.",
+    "counterAmountRequired": "Enter the amount the account in {{currency}} received or sent.",
+    "conversionSameAccount": "Choose two different accounts for the exchange.",
+    "rejectNeedsPlan": "Your plan does not allow deleting payments. Subscribe again to keep editing your data.",
+    "contextNote": "{{store}} order from {{service}}",
+    "transferTakesNoPayee": "A transfer takes no payee or category. Log it as a payment to set them."
   },
   "defaultCategories": {
     "main": {
@@ -1087,6 +1197,44 @@
   },
   "dataExport": {
     "tooManyRows": "Export would contain {{rowCount, number}} rows, which exceeds the limit of {{limit, number}}."
+  },
+  "notificationSources": {
+    "sourceNotFound": "Notification source not found.",
+    "appNotFound": "App not found in the App Store.",
+    "appLookupUnavailable": "App lookup is unavailable.",
+    "accountNotFound": "Account not found."
+  },
+  "notifications": {
+    "push": {
+      "chatReplyReady": {
+        "title": "Your reply is ready",
+        "titleFailed": "The assistant could not finish",
+        "bodyFallback": "Open the chat to read it."
+      },
+      "chatCardsWaiting": {
+        "title_one": "{{count}} card waits for your OK",
+        "title_other": "{{count}} cards wait for your OK",
+        "bodyFallback": "Open the chat to review them."
+      },
+      "automationInbox": {
+        "title": "Automation inbox",
+        "body_one": "{{count}} new item to review",
+        "body_other": "{{count}} new items to review"
+      },
+      "ingestAttention": {
+        "title": "A payment needs attention",
+        "reasons": {
+          "unknownCard": "A card payment came from a card that is not linked to an account.",
+          "rateUnavailable": "A payment waits for an exchange rate.",
+          "processingFailed": "A payment could not be processed. You can retry it.",
+          "aiUnavailable": "A bank notification could not be read: no AI model is available.",
+          "aiCapReached": "A bank notification could not be read: the monthly AI limit is reached.",
+          "aiLimitReached": "A bank notification could not be read: the daily AI limit for notifications is reached.",
+          "aiQuotaWait": "A bank notification is waiting for the AI model, which is out of reach. It is retried automatically.",
+          "other": "A payment is waiting for you."
+        }
+      }
+    }
   },
   "goals": {
     "goalNotFound": "Goal not found.",

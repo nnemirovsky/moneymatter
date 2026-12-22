@@ -23,6 +23,7 @@ import {
   MergeIcon,
   PencilIcon,
   PlusIcon,
+  SettingsIcon,
   Trash2Icon,
   ZapIcon,
 } from '@lucide/vue';
@@ -37,6 +38,8 @@ import CardFieldEditor from './card-field-editor.vue';
 import CardField from './card-field.vue';
 import CardSources from './card-sources.vue';
 import GoalProgress from './goal-progress.vue';
+import IngestRequestBody from './ingest-request-body.vue';
+import IngestRequestEditor from './ingest-request-editor.vue';
 import {
   collectPendingParents,
   confirmationFor,
@@ -46,7 +49,7 @@ import {
 } from './card-chain';
 import { buildCardRows } from './card-diff';
 import { startsFolded } from './card-fold';
-import { summaryFields } from './card-summary';
+import { ingestSummaryParts, summaryFields } from './card-summary';
 import { buildEditedArgs, cardArgsOf, moneyCurrencyOf, replaceArg } from './card-values';
 import ProposalCardDanger from './proposal-card-danger.vue';
 import { useCardFieldText } from './use-card-field-text';
@@ -57,8 +60,10 @@ const props = withDefaults(
     card: ChatProposalCard;
     /** Every card of the thread page, to find the parents of this one (and theirs). */
     cards?: Record<string, ChatProposalCard>;
+    /** The card sits in the automation inbox: nobody answers a comment there, so the control is left out. */
+    inbox?: boolean;
   }>(),
-  { cards: () => ({}) },
+  { cards: () => ({}), inbox: false },
 );
 
 const emit = defineEmits<{
@@ -82,6 +87,7 @@ const KIND_ICONS: Record<ChatCardKind, Component> = {
   bulk: LayersIcon,
   merge: MergeIcon,
   link: LinkIcon,
+  settings: SettingsIcon,
   action: ZapIcon,
 };
 
@@ -101,6 +107,7 @@ const STATUS_BADGE: Record<ChatProposalStatus, StatusBadgeVariant> = {
 
 /** The statuses in which the user can still do something with the card. */
 const OPEN_STATUSES: readonly ChatProposalStatus[] = ['pending', 'stale', 'failed'];
+const RESOLVED_ELSEWHERE = 'resolvedElsewhere';
 const CONFLICT_REASONS = ['revision', 'notPending', 'blocked', 'expired', 'stale', 'unavailable'] as const;
 type ConflictReason = (typeof CONFLICT_REASONS)[number];
 
@@ -129,6 +136,9 @@ const approveDisabled = computed(
   () =>
     !props.card.canApply.ok ||
     isBusy.value ||
+    isIngestNoteDirty.value ||
+    isIngestCounterAmountDirty.value ||
+    isIngestTransferIncomplete.value ||
     !isTypedConfirmationMet({ requirement: requirement.value, typed: typed.value }),
 );
 
@@ -136,9 +146,114 @@ const cannotApplyText = computed(() =>
   props.card.canApply.ok ? null : keyText({ key: props.card.canApply.reasonKey, fallbackKey: 'chat.cards.notPending' }),
 );
 
-const title = computed(() => titleText({ title: props.card.title }));
+const title = computed(() =>
+  props.card.ingestRequest ? t('chat.cards.ingest.title') : titleText({ title: props.card.title }),
+);
+
+/** The note typed on the card of a parked payment and not saved to it yet: Approve waits for the save. */
+const isIngestNoteDirty = ref(false);
+
+/** The same for the amount of a transfer's other side. */
+const isIngestCounterAmountDirty = ref(false);
+
+const ingestNote = computed(() => {
+  const value = props.card.fields.find((field) => field.path === 'note')?.value;
+
+  return typeof value === 'string' ? value : '';
+});
+
+/** The arguments the form of a parked payment sets, whether or not the card holds them yet. */
+const INGEST_EDITOR_PATHS = ['payeeId', 'categoryId', 'accountId', 'direction', 'note'] as const;
+
+const ingestField = ({ path }: { path: string }) => props.card.fields.find((field) => field.path === path) ?? null;
+
+/** The card of a parked payment shows the payment and an account picker instead of a list of arguments. */
+const ingestAccountId = computed(() => {
+  const value = props.card.fields.find((field) => field.path === 'accountId')?.value;
+
+  const conversion = props.card.ingestRequest?.conversion;
+  if (typeof value === 'string') return value;
+
+  return (
+    (props.card.ingestRequest?.direction === 'credit' ? conversion?.toAccountId : conversion?.fromAccountId) ?? null
+  );
+});
+
+/** For a currency exchange: the account of the other side's payment, as chosen or as the server suggests. */
+const ingestCounterAccountId = computed(() => {
+  const value = props.card.fields.find((field) => field.path === 'counterAccountId')?.value;
+  const conversion = props.card.ingestRequest?.conversion;
+  if (typeof value === 'string') return value;
+
+  return (
+    (props.card.ingestRequest?.direction === 'credit' ? conversion?.fromAccountId : conversion?.toAccountId) ?? null
+  );
+});
+/** The direction the card logs the payment with: the one stored on the card, else the one the notice read. */
+const ingestDirection = computed<'debit' | 'credit' | null>(() => {
+  const value = props.card.fields.find((field) => field.path === 'direction')?.value;
+  if (value === 'debit' || value === 'credit') return value;
+
+  return props.card.ingestRequest?.direction ?? null;
+});
+
+const ingestCounterAmount = computed(() => {
+  const value = props.card.fields.find((field) => field.path === 'counterAmount')?.value;
+
+  return typeof value === 'number' ? value : null;
+});
+
+/**
+ * A notice of a transfer between the owner's own accounts is logged as a transfer once the card holds its other side
+ * (guessed or chosen), or while the owner is choosing one; without it, it is logged as a plain payment.
+ */
+const isOwnTransfer = computed(
+  () => props.card.ingestRequest?.reason === 'ownTransfer' && !props.card.ingestRequest.conversion,
+);
+const isChoosingTransfer = ref(false);
+const isIngestTransfer = computed(
+  () => isOwnTransfer.value && (ingestCounterAccountId.value !== null || isChoosingTransfer.value),
+);
+
+/** The currency of the notice's own side: the one the notice states, else its account's. */
+const ingestOwnCurrency = computed(
+  () =>
+    props.card.ingestRequest?.currencyCode ??
+    (ingestAccountId.value ? lookups.accountCurrency({ id: ingestAccountId.value }) : null),
+);
+
+/** The other side of a transfer takes its own amount when its account holds another currency than the notice. */
+const counterAmountCurrency = computed(() => {
+  const counterId = ingestCounterAccountId.value;
+  const counterCurrency = counterId ? lookups.accountCurrency({ id: counterId }) : null;
+
+  return counterCurrency && counterCurrency !== ingestOwnCurrency.value ? counterCurrency : null;
+});
+
+/** A transfer misses its other side, or that side's amount in another currency: approving would not log it as one. */
+const isIngestTransferIncomplete = computed(
+  () =>
+    isIngestTransfer.value &&
+    (ingestCounterAccountId.value === null || (counterAmountCurrency.value !== null && !ingestCounterAmount.value)),
+);
+
 const statusText = computed(() => keyText({ key: `chat.cards.status.${props.card.status}` }) ?? props.card.status);
-const statusDetail = computed(() => keyText({ key: `chat.cards.statusDetail.${props.card.status}` }));
+// A record settled outside the card closed it: the owner rejected nothing, so the badge says so in grey.
+const isResolvedElsewhere = computed(() => props.card.statusReason === RESOLVED_ELSEWHERE);
+const badgeText = computed(() =>
+  isResolvedElsewhere.value ? t('chat.cards.statusBadge.resolvedElsewhere') : statusText.value,
+);
+const badgeVariant = computed<StatusBadgeVariant>(() =>
+  isResolvedElsewhere.value ? 'neutral' : STATUS_BADGE[props.card.status],
+);
+// A card whose record was settled outside it says so, instead of claiming the owner rejected it.
+const statusDetail = computed(() =>
+  keyText({
+    key: isResolvedElsewhere.value
+      ? 'chat.cards.statusDetail.resolvedElsewhere'
+      : `chat.cards.statusDetail.${props.card.status}`,
+  }),
+);
 
 const statusLabel = ({ value }: { value: unknown }): string => {
   if (value === null || value === undefined) return '—';
@@ -266,8 +381,23 @@ const onApprove = () => {
 
 const isEditing = ref(false);
 const draft = ref<Record<string, unknown>>({});
-const edited = computed(() => buildEditedArgs({ card: props.card, draft: draft.value }));
-const hasEditableFields = computed(() => props.card.fields.some((field) => field.editable));
+const edited = computed(() =>
+  buildEditedArgs({
+    card: props.card,
+    draft: draft.value,
+    extraPaths: props.card.ingestRequest ? INGEST_EDITOR_PATHS : [],
+  }),
+);
+/**
+ * A parked payment logged as a plain payment opens its own form; a transfer or an exchange is edited on the card itself,
+ * where both of its accounts are.
+ */
+const isIngestPayment = computed(
+  () => Boolean(props.card.ingestRequest) && !props.card.ingestRequest?.conversion && !isIngestTransfer.value,
+);
+const hasEditableFields = computed(
+  () => (!props.card.ingestRequest || isIngestPayment.value) && props.card.fields.some((field) => field.editable),
+);
 
 const startEdit = () => {
   draft.value = cardArgsOf({ card: props.card });
@@ -281,11 +411,40 @@ const saveEdit = () => {
   );
 };
 
+const storeArgs = ({ args }: { args: Record<string, unknown> }) => {
+  actions.edit.mutate({ proposalId: props.card.id, payload: { revision: props.card.revision, args } });
+};
+
 const chooseAlternative = ({ path, value }: { path: string; value: unknown }) => {
-  actions.edit.mutate({
-    proposalId: props.card.id,
-    payload: { revision: props.card.revision, args: replaceArg({ card: props.card, path, value }) },
-  });
+  storeArgs({ args: replaceArg({ card: props.card, path, value }) });
+};
+
+/**
+ * A side of a transfer the owner picked. An amount stored for the other side stays only while that side's currency still
+ * differs from the notice's: otherwise the other side takes the notice's amount.
+ */
+const chooseIngestAccount = ({ path, value }: { path: 'accountId' | 'counterAccountId'; value: string | null }) => {
+  const { counterAmount, payeeId, categoryId, ...args } = replaceArg({ card: props.card, path, value });
+  // A transfer between the owner's accounts has no payee and no category.
+  const details = typeof args.counterAccountId === 'string' ? {} : { payeeId, categoryId };
+  const ownId = typeof args.accountId === 'string' ? args.accountId : null;
+  const counterId = typeof args.counterAccountId === 'string' ? args.counterAccountId : null;
+  const ownCurrency = props.card.ingestRequest?.currencyCode ?? (ownId ? lookups.accountCurrency({ id: ownId }) : null);
+  const keepsAmount =
+    counterAmount !== undefined && counterId !== null && lookups.accountCurrency({ id: counterId }) !== ownCurrency;
+
+  storeArgs({ args: { ...args, ...details, ...(keepsAmount && { counterAmount }) } });
+};
+
+/** The sides of a transfer swap when the notice's own side turns from the sender into the receiver, or back. */
+const swapIngestSides = () => {
+  chooseAlternative({ path: 'direction', value: ingestDirection.value === 'credit' ? 'debit' : 'credit' });
+};
+
+const logIngestAsPayment = () => {
+  const { counterAccountId: _counter, counterAmount: _amount, ...args } = cardArgsOf({ card: props.card });
+  isChoosingTransfer.value = false;
+  storeArgs({ args });
 };
 
 // A newer version of the card (another tab, a refused approval) replaces what the user was editing.
@@ -319,13 +478,30 @@ const isDetailsOpen = ref(false);
 
 // --- Fold ---
 
-// Decided once, when the card first shows: a card the owner just approved stays open with its result, and a card in
-// an open status always shows its action row.
+// Decided once, when the card first shows: a card the owner just approved stays open with its result. A card in an
+// open status always shows the action row (Reject at least), and a parked payment's account picker with it.
 const isExpanded = ref(!startsFolded({ status: props.card.status, offersAction: isOpen.value }));
 const bodyId = useId();
 
-const summaryText = computed(() =>
-  summaryFields({ card: props.card })
+const summaryText = computed(() => {
+  const payment = props.card.ingestRequest;
+  if (payment) {
+    // The money-out account comes first: for the card of the incoming side it is the other account.
+    const hasTwoSides = Boolean(payment.conversion) || isIngestTransfer.value;
+    const direction = payment.conversion ? payment.direction : ingestDirection.value;
+    const ids =
+      hasTwoSides && direction === 'credit'
+        ? [ingestCounterAccountId.value, ingestAccountId.value]
+        : [ingestAccountId.value, hasTwoSides ? ingestCounterAccountId.value : null];
+    const accountNames = ids
+      .filter((id): id is string => id !== null)
+      .map((id) => lookups.entityName({ kind: 'account', id }))
+      .filter((name): name is string => name !== null);
+    const accountName = accountNames.length ? accountNames.join(' → ') : null;
+    return ingestSummaryParts({ payment, accountName }).join(' · ');
+  }
+
+  return summaryFields({ card: props.card })
     .map((field) =>
       valueParts({
         field,
@@ -338,8 +514,8 @@ const summaryText = computed(() =>
         .map((part) => part.text)
         .join(', '),
     )
-    .join(' · '),
-);
+    .join(' · ');
+});
 </script>
 
 <template>
@@ -368,13 +544,7 @@ const summaryText = computed(() =>
             <span class="wrap-anywhere">{{ title }}</span>
           </span>
           <span class="flex shrink-0 items-center gap-1.5">
-            <StatusBadge
-              :variant="STATUS_BADGE[card.status]"
-              :data-variant="STATUS_BADGE[card.status]"
-              data-testid="card-status"
-            >
-              {{ statusText }}
-            </StatusBadge>
+            <StatusBadge :variant="badgeVariant" data-testid="card-status">{{ badgeText }}</StatusBadge>
             <ChevronDownIcon
               :class="cn('text-muted-foreground size-4 transition-transform', isExpanded && 'rotate-180')"
               aria-hidden="true"
@@ -425,14 +595,39 @@ const summaryText = computed(() =>
 
       <GoalProgress v-if="card.goalProgress" :change="card.goalProgress" />
 
-      <dl v-if="!isEditing" class="flex flex-col gap-0.5">
+      <IngestRequestBody
+        v-if="!isEditing && card.ingestRequest"
+        :payment="card.ingestRequest"
+        :source="card.source"
+        :lookups="lookups"
+        :account-id="ingestAccountId"
+        :counter-account-id="ingestCounterAccountId"
+        :direction="ingestDirection"
+        :transfer="isIngestTransfer"
+        :counter-amount="ingestCounterAmount"
+        :counter-amount-currency="counterAmountCurrency"
+        :note="ingestNote"
+        :payee-field="ingestField({ path: 'payeeId' })"
+        :category-field="ingestField({ path: 'categoryId' })"
+        :disabled="!isOpen || isBusy"
+        @update:account-id="chooseIngestAccount({ path: 'accountId', value: $event })"
+        @update:counter-account-id="chooseIngestAccount({ path: 'counterAccountId', value: $event })"
+        @commit:counter-amount="chooseAlternative({ path: 'counterAmount', value: $event })"
+        @swap="swapIngestSides"
+        @log-as-payment="logIngestAsPayment"
+        @log-as-transfer="isChoosingTransfer = true"
+        @commit:note="chooseAlternative({ path: 'note', value: $event })"
+        @update:note-dirty="isIngestNoteDirty = $event"
+        @update:counter-amount-dirty="isIngestCounterAmountDirty = $event"
+      />
+      <dl v-else-if="!isEditing" class="flex flex-col gap-0.5">
         <CardField
           v-for="row in rows"
           :key="row.field.path"
           :field="row.field"
           :tone="row.tone"
           :lookups="lookups"
-          :currency-code="currencyOf({ path: row.field.path })"
+          :currency-code="row.source === 'target' ? null : currencyOf({ path: row.field.path })"
           :before-currency-code="row.beforeCurrencyCode"
           :depends-on="card.dependsOn"
           :disabled="!isOpen || isBusy"
@@ -441,15 +636,25 @@ const summaryText = computed(() =>
       </dl>
       <div v-else class="flex flex-col gap-3">
         <p class="text-sm font-medium">{{ $t('chat.cards.edit.title') }}</p>
-        <div v-for="field in card.fields" :key="field.path" :data-testid="`field-editor-${field.path}`">
-          <CardFieldEditor
-            v-model="draft[field.path]"
-            :field="field"
-            :lookups="lookups"
-            :currency-code="currencyOf({ path: field.path, values: draft })"
-            :depends-on="card.dependsOn"
-          />
-        </div>
+        <IngestRequestEditor
+          v-if="card.ingestRequest"
+          v-model="draft"
+          :payment="card.ingestRequest"
+          :lookups="lookups"
+          :account-id="ingestAccountId"
+          :direction="ingestDirection"
+        />
+        <template v-else>
+          <div v-for="field in card.fields" :key="field.path" :data-testid="`field-editor-${field.path}`">
+            <CardFieldEditor
+              v-model="draft[field.path]"
+              :field="field"
+              :lookups="lookups"
+              :currency-code="currencyOf({ path: field.path, values: draft })"
+              :depends-on="card.dependsOn"
+            />
+          </div>
+        </template>
         <p v-if="edited.changed.length === 0" class="text-muted-foreground text-xs">
           {{ $t('chat.cards.edit.nothingChanged') }}
         </p>
@@ -515,12 +720,18 @@ const summaryText = computed(() =>
         >
           {{ $t('chat.cards.actions.reject') }}
         </Button>
-        <Button variant="ghost" size="sm" data-testid="comment-toggle" @click="isCommenting = !isCommenting">
+        <Button
+          v-if="!inbox"
+          variant="ghost"
+          size="sm"
+          data-testid="comment-toggle"
+          @click="isCommenting = !isCommenting"
+        >
           {{ $t('chat.cards.actions.comment') }}
         </Button>
       </div>
 
-      <div v-if="isOpen && isCommenting" class="flex flex-col gap-2">
+      <div v-if="isOpen && isCommenting && !inbox" class="flex flex-col gap-2">
         <div data-testid="comment-input">
           <TextareaField
             v-model="commentText"

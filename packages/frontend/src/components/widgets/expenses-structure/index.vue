@@ -172,6 +172,7 @@ import { cn } from '@/lib/utils';
 import { ROUTES_NAMES } from '@/routes';
 import { useCategoriesStore } from '@/stores';
 import { ArrowUpRightIcon, ChartPieIcon, ChevronLeftIcon, ListIcon } from '@lucide/vue';
+import { format } from 'date-fns';
 import { storeToRefs } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -286,8 +287,8 @@ const transactionsLink = computed(() => {
     name: ROUTES_NAMES.transactions,
     query: {
       categoryIds,
-      start: props.selectedPeriod.from.toISOString(),
-      end: props.selectedPeriod.to.toISOString(),
+      start: format(props.selectedPeriod.from, 'yyyy-MM-dd'),
+      end: format(props.selectedPeriod.to, 'yyyy-MM-dd'),
       transactionType: metricTransactionType({ metric: metric.value }),
     },
   };

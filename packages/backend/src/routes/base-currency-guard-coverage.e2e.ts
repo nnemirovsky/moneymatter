@@ -7,7 +7,8 @@ import { buildLockKey } from '@services/currencies/base-currency-lock';
 import * as helpers from '@tests/helpers';
 import { ErrorResponse } from '@tests/helpers/common';
 
-const AUTH_MIDDLEWARE = 'authenticateSession';
+// A route authenticated by either is a caller-facing route, so both must carry the guard on a write.
+const AUTH_MIDDLEWARES = new Set(['authenticateSession', 'authenticateIngestToken']);
 const GUARD_MIDDLEWARE = 'checkBaseCurrencyLock';
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const LOCK_CODE = API_ERROR_CODES.baseCurrencyChangeInProgress;
@@ -64,6 +65,9 @@ const GUARD_EXEMPT_ROUTES = new Set<string>([
   // drop the user's upload for nothing.
   'POST /api/v1/resource-leases/refresh',
 
+  // A subscription period's note: note text only, no monetary data.
+  'PATCH /api/v1/subscriptions/:id/periods/:periodId',
+
   // Client diagnostics only reach the log stream, and they must keep flowing
   // while a migration holds the lock.
   'POST /api/v1/client-logs',
@@ -73,8 +77,23 @@ const GUARD_EXEMPT_ROUTES = new Set<string>([
   'DELETE /api/v1/user/settings/ai/cli/auth-sessions/:id',
   'DELETE /api/v1/user/settings/ai/connections/:id',
   'DELETE /api/v1/user/settings/ai/features/:feature',
+  // Ingest tokens are credentials, no monetary data.
+  'DELETE /api/v1/user/settings/ingest-tokens/:id',
+  // A card link names an account; it moves no money.
+  'DELETE /api/v1/user/settings/card-mappings/:id',
+  // Dismissing a waiting payment only changes the request log; the payment was never booked.
+  'DELETE /api/v1/user/settings/card-payments/requests/:id',
+  // A notification source's mode and default account only decide what happens to later
+  // notifications. Approving one enqueues its held requests, and the processing job applies the lock.
+  'DELETE /api/v1/user/settings/notification-sources/:id',
+  'POST /api/v1/user/settings/notification-sources',
+  'PATCH /api/v1/user/settings/notification-sources/:id',
+  // The app a source is shown with is a name and an icon; no monetary data.
+  'PUT /api/v1/user/settings/notification-sources/:id/app',
+  'DELETE /api/v1/user/settings/notification-sources/:id/app',
   'DELETE /api/v1/user/settings/mcp/connected-apps/:clientId',
   'PATCH /api/v1/user/settings',
+  'PATCH /api/v1/user/settings/card-mappings/:id',
   'POST /api/v1/user/backup',
   // A rate-source preview fetches one URL and saves nothing.
   'POST /api/v1/user/currencies/:code/rate-source/test',
@@ -86,10 +105,18 @@ const GUARD_EXEMPT_ROUTES = new Set<string>([
   'POST /api/v1/user/settings/ai/connections/:id/default',
   'POST /api/v1/user/settings/ai/connections/models',
   'POST /api/v1/user/settings/ai/connections/test',
+  'POST /api/v1/user/settings/card-mappings',
+  // The setup code mints a credential and moves no money.
+  'POST /api/v1/user/settings/card-payments/setup-code',
+  'POST /api/v1/user/settings/ingest-tokens',
   'PUT /api/v1/user/settings',
   'PUT /api/v1/user/settings/ai/connections/:id',
   'PUT /api/v1/user/settings/ai/custom-instructions',
   'PUT /api/v1/user/settings/ai/features/:feature',
+  // Cloudflare Access headers are credentials for the setup code, no monetary data.
+  'PUT /api/v1/user/settings/card-payments/access-headers',
+  // The amount-gate level is a setting of the shortcut and the prefilter, no monetary data.
+  'PUT /api/v1/user/settings/card-payments/gate-strictness',
   'PUT /api/v1/user/settings/onboarding',
   // Runs once, and only before the user has picked a base currency.
   'POST /api/v1/user/settings/onboarding/setup',
@@ -98,7 +125,11 @@ const GUARD_EXEMPT_ROUTES = new Set<string>([
   // Chat threads, retention, attachments and runs: conversation metadata, file context, and the
   // start or stop of a conversation run, no monetary data. Editing, refreshing, rejecting and
   // commenting on a card only change the card or start a run; approving (one or all) is the
-  // guarded route, because that is where the write handlers run.
+  // guarded route, because that is where the write handlers run. Rejecting a confirm card of the
+  // automation inbox deletes the payment, so its reject hook applies the lock and the plan check
+  // itself. Clearing and archiving the inbox thread are chat housekeeping, and presence only tells
+  // the assistant which thread is on screen.
+  'DELETE /api/v1/chat/presence',
   'DELETE /api/v1/chat/threads/:id',
   'PATCH /api/v1/chat/proposals/:id',
   'PATCH /api/v1/chat/threads/:id',
@@ -107,8 +138,11 @@ const GUARD_EXEMPT_ROUTES = new Set<string>([
   'POST /api/v1/chat/proposals/:id/reject',
   'POST /api/v1/chat/runs/:runId/cancel',
   'POST /api/v1/chat/threads',
+  'POST /api/v1/chat/threads/:id/archive',
   'POST /api/v1/chat/threads/:id/attachments',
+  'POST /api/v1/chat/threads/:id/clear-resolved',
   'POST /api/v1/chat/threads/:id/messages',
+  'PUT /api/v1/chat/presence',
   'PUT /api/v1/chat/settings',
 
   // Invoice matching, receipt and message extraction store nothing. The invoice and receipt
@@ -240,14 +274,28 @@ describe('Base-currency guard coverage', () => {
 
     const createTransaction = routes.find((route) => route.method === 'POST' && route.path === '/api/v1/transactions');
     expect(createTransaction).toBeDefined();
-    expect(createTransaction!.middlewares).toContain(AUTH_MIDDLEWARE);
+    expect(createTransaction!.middlewares.some((name) => AUTH_MIDDLEWARES.has(name))).toBe(true);
     expect(createTransaction!.middlewares).toContain(GUARD_MIDDLEWARE);
   });
+
+  it.each(['card-payment', 'event'])(
+    'discovers the ingest route %s behind authenticateIngestToken and guards it without an exemption',
+    (name) => {
+      const ingest = collectRoutes().find(
+        (route) => route.method === 'POST' && route.path === `/api/v1/ingest/${name}`,
+      );
+
+      expect(ingest).toBeDefined();
+      expect(ingest!.middlewares).toContain('authenticateIngestToken');
+      expect(ingest!.middlewares).toContain(GUARD_MIDDLEWARE);
+      expect(GUARD_EXEMPT_ROUTES.has(`POST /api/v1/ingest/${name}`)).toBe(false);
+    },
+  );
 
   it('guards every authenticated mutating route (or allowlists it)', () => {
     const offenders = collectRoutes()
       .filter((route) => MUTATING_METHODS.has(route.method))
-      .filter((route) => route.middlewares.includes(AUTH_MIDDLEWARE))
+      .filter((route) => route.middlewares.some((name) => AUTH_MIDDLEWARES.has(name)))
       .filter((route) => !route.middlewares.includes(GUARD_MIDDLEWARE))
       .map((route) => `${route.method} ${route.path}`)
       .filter((key) => !GUARD_EXEMPT_ROUTES.has(key))
@@ -315,6 +363,22 @@ describe('Base-currency lock returns 423 on guarded routes', () => {
             method: 'put',
             url: '/user/currencies/USD/rate-source',
             payload: { rateSource: 'manual' },
+          }),
+        );
+      },
+    });
+  });
+
+  it('blocks POST /transactions/reconciliation/suggestions/:id/dismiss', async () => {
+    const user = await helpers.getUserInfo({ raw: true });
+
+    await withUserLock({
+      userId: user.id,
+      fn: async () => {
+        expectLocked(
+          await helpers.makeRequest({
+            method: 'post',
+            url: '/transactions/reconciliation/suggestions/11111111-1111-4111-8111-111111111111/dismiss',
           }),
         );
       },

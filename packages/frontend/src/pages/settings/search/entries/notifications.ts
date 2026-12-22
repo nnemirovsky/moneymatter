@@ -26,6 +26,12 @@ export const NOTIFICATION_ENTRIES: SettingsSearchEntry[] = [
     descriptionKey: 'settings.notifications.categories.invitations.description',
   },
   {
+    id: 'notifications-assistant',
+    page: 'notifications',
+    labelKey: 'settings.notifications.categories.assistant.label',
+    descriptionKey: 'settings.notifications.categories.assistant.description',
+  },
+  {
     id: 'notifications-appUpdates',
     page: 'notifications',
     labelKey: 'settings.notifications.categories.appUpdates.label',

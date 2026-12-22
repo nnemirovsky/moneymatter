@@ -6,10 +6,14 @@ import {
   rejectChatProposal,
 } from '@/api/chat';
 import { VUE_QUERY_CACHE_KEYS } from '@/common/const';
+import AccountSelectField from '@/components/fields/account-select-field.vue';
 import FormattedAmountField from '@/components/fields/formatted-amount-field.vue';
+import PayeeSelectField from '@/components/fields/payee-select-field.vue';
+import SelectField from '@/components/fields/select-field.vue';
 import { ApiErrorResponseError } from '@/js/errors';
 import {
   API_ERROR_CODES,
+  type AccountModel,
   type ChatCardField,
   type ChatProposalCard,
   type ChatThreadWithMessages,
@@ -17,7 +21,7 @@ import {
 import { QueryClient, VueQueryPlugin, useQuery } from '@tanstack/vue-query';
 import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h } from 'vue';
+import { type DefineComponent, defineComponent, h } from 'vue';
 
 import CardFieldEditor from './card-field-editor.vue';
 import { LOGO_STUBS, buildCard, buildField, buildLookups, createChatI18n } from './card-test-fixtures';
@@ -42,12 +46,31 @@ vi.mock('@/components/notification-center', () => ({
 vi.mock('./use-card-lookups', () => ({
   useCardLookups: () =>
     buildLookups({
+      accounts: [
+        { id: 'acc-raif', name: 'Raiffeisen', currencyCode: 'RUB' } as AccountModel,
+        { id: 'acc-usd', name: 'Example USD', currencyCode: 'USD' } as AccountModel,
+        { id: 'acc-usd2', name: 'Spare USD', currencyCode: 'USD' } as AccountModel,
+        { id: 'acc-eur', name: 'Example EUR', currencyCode: 'EUR' } as AccountModel,
+      ],
       names: {
         'account:acc-1': 'Main card',
+        'account:acc-usd': 'Example USD',
+        'account:acc-usd2': 'Spare USD',
+        'account:acc-eur': 'Example EUR',
         'category:cat-1': 'Groceries',
         'category:cat-2': 'Dining',
+        'payee:payee-1': 'Anthropic',
+        'payee:payee-2': 'Claude',
       },
-      currencies: { 'acc-1': 'USD', 'acc-gbp': 'GBP', 'acc-jpy': 'JPY' },
+      currencies: {
+        'acc-1': 'USD',
+        'acc-gbp': 'GBP',
+        'acc-jpy': 'JPY',
+        'acc-raif': 'RUB',
+        'acc-usd': 'USD',
+        'acc-usd2': 'USD',
+        'acc-eur': 'EUR',
+      },
     }),
 }));
 // A dialog that renders only while open, with its slots and a confirm button.
@@ -76,8 +99,8 @@ vi.mock('@/components/common/responsive-alert-dialog.vue', async () => {
 });
 
 const HEAVY_STUBS = {
-  RouterLink: RouterLinkStub,
   ...LOGO_STUBS,
+  RouterLink: RouterLinkStub,
   AccountSelectField: true,
   CategorySelectField: true,
   PayeeSelectField: true,
@@ -91,14 +114,16 @@ const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: fa
 const mountCard = ({
   card,
   cards = {},
+  inbox = false,
   queryClient = newClient(),
 }: {
   card: ChatProposalCard;
   cards?: Record<string, ChatProposalCard>;
+  inbox?: boolean;
   queryClient?: QueryClient;
 }) =>
   mount(ProposalCard, {
-    props: { card, cards },
+    props: { card, cards, inbox },
     global: { plugins: [[VueQueryPlugin, { queryClient }], createChatI18n()], stubs: HEAVY_STUBS },
   });
 
@@ -160,6 +185,698 @@ describe('ProposalCard', () => {
       expect(text).toContain('Category');
       expect(text).toContain('Groceries');
       expect(text).toContain('Lunch');
+    });
+  });
+
+  describe('the card of a parked payment', () => {
+    const requestField = buildField({ path: 'requestId', value: 'req-1', editable: null });
+    const accountField = ({ value }: { value?: string } = {}) =>
+      buildField({
+        path: 'accountId',
+        value,
+        display: { kind: 'entity' },
+        editable: { type: 'entity', entity: 'account' },
+      });
+
+    const paymentCard = ({
+      account,
+      willLearn = 'card' as const,
+    }: { account?: string; willLearn?: 'card' | null } = {}) =>
+      buildCard({
+        toolName: 'log_ingest_request',
+        kind: 'action',
+        entity: 'ingestRequest',
+        title: { key: 'chat.cards.title.action', params: { entity: 'ingestRequest' } },
+        fields: [requestField, accountField({ value: account })],
+        canApply: account ? { ok: true } : { ok: false, reasonKey: 'chat.cards.ingestAccountRequired' },
+        ingestRequest: {
+          reason: 'unknownAccount',
+          counterparty: 'Salary',
+          sourceName: 'Raiffeisen',
+          amount: 3000,
+          currencyCode: 'RUB',
+          direction: 'credit',
+          cardName: null,
+          cardLastDigits: '1258',
+          time: '2026-10-21T09:30:00.000Z',
+          summary: 'Needs your OK in MoneyMatter: 3000 RUB at Salary',
+          willLearn,
+          alsoWaiting: 0,
+          alsoSeenIn: [],
+          conversion: null,
+        },
+      });
+
+    it('sums up a folded payment card by date, amount, payee and the account it went to', () => {
+      const wrapper = mountCard({ card: { ...paymentCard({ account: 'acc-1' }), status: 'applied' }, inbox: true });
+
+      expect(wrapper.find('[data-testid="card-summary"]').text()).toMatch(
+        /^Oct 21, 2026, [^·]+ · [^·]*3,000[^·]* · Salary · Main card$/,
+      );
+    });
+
+    it('names the card it was paid with while no account is chosen', () => {
+      const wrapper = mountCard({ card: { ...paymentCard(), status: 'rejected' }, inbox: true });
+
+      expect(wrapper.find('[data-testid="card-summary"]').text()).toMatch(/ · Salary · •1258$/);
+    });
+
+    it('shows the payment as a payment, not as a generic action', () => {
+      const wrapper = mountCard({ card: paymentCard(), inbox: true });
+      const text = wrapper.text();
+
+      expect(text).toContain('Log this payment?');
+      expect(text).not.toContain('Run action');
+      expect(text).not.toContain('Direction');
+      expect(wrapper.get('[data-testid="ingest-amount"]').text()).toContain('3,000');
+      expect(wrapper.get('[data-testid="ingest-amount"]').text()).toContain('RUB');
+      expect(wrapper.get('[data-testid="ingest-direction"]').text()).toBe('Income');
+      expect(wrapper.get('[data-testid="ingest-counterparty"]').text()).toContain('Salary');
+      expect(wrapper.get('[data-testid="ingest-source"]').text()).toContain('Raiffeisen');
+      expect(wrapper.get('[data-testid="ingest-card"]').text()).toContain('•1258');
+      expect(wrapper.get('[data-testid="ingest-note"]').text()).toContain('Needs your OK');
+    });
+
+    it('calls a debit an expense', () => {
+      const card = paymentCard();
+      card.ingestRequest!.direction = 'debit';
+
+      expect(mountCard({ card, inbox: true }).get('[data-testid="ingest-direction"]').text()).toBe('Expense');
+    });
+
+    it('keeps Approve disabled, with a hint, until an account is chosen', () => {
+      const wrapper = mountCard({ card: paymentCard(), inbox: true });
+
+      expect(approveButton(wrapper).attributes('disabled')).toBeDefined();
+      expect(wrapper.get('[data-testid="cannot-apply"]').text()).toBe('Choose the account to log this payment on.');
+      expect(wrapper.find('[data-testid="ingest-account-hint"]').exists()).toBe(true);
+    });
+
+    it('does not claim nothing is logged without an account when the account is optional for the park reason', () => {
+      const card = { ...paymentCard(), canApply: { ok: true as const } };
+      card.ingestRequest!.reason = 'lowConfidence';
+
+      const hint = mountCard({ card, inbox: true }).get('[data-testid="ingest-account-hint"]').text();
+
+      expect(hint).toContain('Optional');
+      expect(hint).not.toContain('Nothing is logged without it');
+    });
+
+    it('preselects the guessed account and says what approving will teach', () => {
+      const wrapper = mountCard({ card: paymentCard({ account: 'acc-raif' }), inbox: true });
+
+      expect(wrapper.findComponent(AccountSelectField).props('modelValue')).toMatchObject({ name: 'Raiffeisen' });
+      expect(approveButton(wrapper).attributes('disabled')).toBeUndefined();
+      expect(wrapper.get('[data-testid="ingest-lesson"]').text()).toBe(
+        'Future Raiffeisen payments ending 1258 will go to Raiffeisen.',
+      );
+    });
+
+    it('stores the chosen account on the card', async () => {
+      const edited = paymentCard({ account: 'acc-raif' });
+      vi.mocked(editChatProposal).mockResolvedValue(edited);
+      const wrapper = mountCard({ card: paymentCard(), inbox: true });
+
+      wrapper.findComponent(AccountSelectField).vm.$emit('update:modelValue', { id: 'acc-raif' });
+      await flushPromises();
+
+      expect(firstArgsOf(editChatProposal)).toEqual([
+        { proposalId: 'card-1', payload: { revision: 1, args: { requestId: 'req-1', accountId: 'acc-raif' } } },
+      ]);
+    });
+
+    it('opens Edit with the account field', async () => {
+      const wrapper = mountCard({ card: paymentCard(), inbox: true });
+
+      await wrapper.get('[data-testid="edit"]').trigger('click');
+
+      expect(wrapper.find('[data-testid="field-editor-accountId"]').exists()).toBe(true);
+    });
+
+    it('says how many other waiting payments are logged with it, each for the owner to confirm', () => {
+      const card = paymentCard({ account: 'acc-raif' });
+      card.ingestRequest!.alsoWaiting = 2;
+
+      const text = mountCard({ card, inbox: true }).get('[data-testid="ingest-siblings"]').text();
+
+      expect(text).toBe('2 other waiting payments will be logged on Raiffeisen too, and wait for your OK.');
+    });
+
+    it('lets a card that failed be fixed from its picker, without a new card', async () => {
+      const failed = {
+        ...paymentCard(),
+        status: 'failed' as const,
+        canApply: { ok: false as const, reasonKey: 'chat.cards.notPending' },
+      };
+      vi.mocked(editChatProposal).mockResolvedValue(paymentCard({ account: 'acc-raif' }));
+      // The picker is an action left to the owner, so the failed card starts open.
+      const wrapper = mountCard({ card: failed, inbox: true });
+      expect(foldToggle(wrapper).attributes('aria-expanded')).toBe('true');
+
+      const picker = wrapper.findComponent(AccountSelectField);
+      expect(picker.props('disabled')).toBe(false);
+      picker.vm.$emit('update:modelValue', { id: 'acc-raif' });
+      await flushPromises();
+
+      expect(firstArgsOf(editChatProposal)).toEqual([
+        { proposalId: 'card-1', payload: { revision: 1, args: { requestId: 'req-1', accountId: 'acc-raif' } } },
+      ]);
+    });
+
+    describe('the payee and category of a plain payment', () => {
+      const payeeField = ({ value }: { value?: string } = {}) =>
+        buildField({
+          path: 'payeeId',
+          value,
+          display: { kind: 'entity' },
+          editable: { type: 'entity', entity: 'payee' },
+        });
+      const categoryField = ({ value }: { value?: string } = {}) =>
+        buildField({
+          path: 'categoryId',
+          value,
+          display: { kind: 'entity' },
+          editable: { type: 'entity', entity: 'category' },
+        });
+
+      const detailsCard = ({
+        payeeId,
+        categoryId,
+        payee = { id: null, name: 'ANTHROPIC* CLAUDE SUB' },
+        categorySource = 'default' as const,
+      }: {
+        payeeId?: string;
+        categoryId?: string;
+        payee?: { id: string | null; name: string } | null;
+        categorySource?: 'payeeRule' | 'history' | 'default';
+      } = {}) => {
+        const card = paymentCard({ account: 'acc-raif' });
+        card.fields = [
+          requestField,
+          accountField({ value: 'acc-raif' }),
+          buildField({ path: 'direction', value: 'debit', editable: { type: 'enum', options: ['debit', 'credit'] } }),
+          payeeField({ value: payeeId }),
+          categoryField({ value: categoryId }),
+          buildField({ path: 'note', value: undefined, editable: { type: 'text' } }),
+        ];
+        card.ingestRequest = {
+          ...card.ingestRequest!,
+          reason: 'lowConfidence',
+          counterparty: 'ANTHROPIC* CLAUDE SUB',
+          direction: 'debit',
+          payee,
+          category: { id: 'cat-1', source: categorySource },
+        };
+
+        return card;
+      };
+
+      it('shows the new payee the merchant would create and the category, with the merchant as it was printed', () => {
+        const wrapper = mountCard({ card: detailsCard(), inbox: true });
+
+        expect(wrapper.get('[data-testid="ingest-counterparty"]').text()).toContain('Merchant');
+        expect(wrapper.get('[data-testid="ingest-payee"]').text()).toContain('ANTHROPIC* CLAUDE SUB');
+        expect(wrapper.get('[data-testid="ingest-new-payee"]').text()).toBe('New payee, created when you approve');
+        expect(wrapper.get('[data-testid="ingest-category"]').text()).toContain('Groceries');
+        expect(wrapper.find('[data-testid="ingest-default-category"]').exists()).toBe(true);
+      });
+
+      it('names an existing payee, and drops the hints once the history decides', () => {
+        const wrapper = mountCard({
+          card: detailsCard({ payee: { id: 'payee-1', name: 'Anthropic' }, categorySource: 'history' }),
+          inbox: true,
+        });
+
+        expect(wrapper.get('[data-testid="ingest-payee"]').text()).toContain('Anthropic');
+        expect(wrapper.find('[data-testid="ingest-new-payee"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="ingest-default-category"]').exists()).toBe(false);
+      });
+
+      it('shows the payee and category the owner chose', () => {
+        const wrapper = mountCard({
+          card: detailsCard({ payeeId: 'payee-2', categoryId: 'cat-2', payee: { id: 'payee-2', name: 'Claude' } }),
+          inbox: true,
+        });
+
+        expect(wrapper.get('[data-testid="ingest-payee"]').text()).toContain('Claude');
+        expect(wrapper.get('[data-testid="ingest-category"]').text()).toContain('Dining');
+        expect(wrapper.find('[data-testid="ingest-new-payee"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="ingest-default-category"]').exists()).toBe(false);
+      });
+
+      it('opens a form of its own in Edit, without the request reference', async () => {
+        const wrapper = mountCard({ card: detailsCard(), inbox: true });
+
+        await wrapper.get('[data-testid="edit"]').trigger('click');
+
+        for (const path of ['payeeId', 'categoryId', 'accountId', 'direction', 'note']) {
+          expect(wrapper.find(`[data-testid="field-editor-${path}"]`).exists()).toBe(true);
+        }
+        expect(wrapper.find('[data-testid="field-editor-requestId"]').exists()).toBe(false);
+        expect(wrapper.findAllComponents(CardFieldEditor)).toHaveLength(0);
+        expect(wrapper.text()).not.toContain('req-1');
+        expect(wrapper.findComponent(PayeeSelectField).props('placeholder')).toBe('New: ANTHROPIC* CLAUDE SUB');
+      });
+
+      it('offers the direction as money out or money in', async () => {
+        const wrapper = mountCard({ card: detailsCard(), inbox: true });
+
+        await wrapper.get('[data-testid="edit"]').trigger('click');
+
+        const direction = wrapper.findComponent(SelectField as unknown as DefineComponent).props() as Record<
+          string,
+          unknown
+        >;
+        expect(direction.values).toEqual([
+          { value: 'debit', label: 'Money out' },
+          { value: 'credit', label: 'Money in' },
+        ]);
+        expect(direction.modelValue).toEqual({ value: 'debit', label: 'Money out' });
+      });
+
+      it('saves the payee picked in Edit and leaves the untouched category to the server', async () => {
+        vi.mocked(editChatProposal).mockResolvedValue(detailsCard({ payeeId: 'payee-2' }));
+        const wrapper = mountCard({ card: detailsCard(), inbox: true });
+
+        await wrapper.get('[data-testid="edit"]').trigger('click');
+        wrapper.findComponent(PayeeSelectField).vm.$emit('update:modelValue', 'payee-2');
+        await wrapper.vm.$nextTick();
+        await wrapper.get('[data-testid="save-edit"]').trigger('click');
+        await flushPromises();
+
+        const [call] = firstArgsOf(editChatProposal) as [{ payload: { args: Record<string, unknown> } }];
+        expect(call.payload.args).toMatchObject({ requestId: 'req-1', accountId: 'acc-raif', payeeId: 'payee-2' });
+        expect(call.payload.args.categoryId).toBeUndefined();
+      });
+
+      it('hands the payee back to the server when it is cleared in Edit', async () => {
+        vi.mocked(editChatProposal).mockResolvedValue(detailsCard());
+        const wrapper = mountCard({ card: detailsCard({ payeeId: 'payee-2' }), inbox: true });
+
+        await wrapper.get('[data-testid="edit"]').trigger('click');
+        wrapper.findComponent(PayeeSelectField).vm.$emit('update:modelValue', null);
+        await wrapper.vm.$nextTick();
+        await wrapper.get('[data-testid="save-edit"]').trigger('click');
+        await flushPromises();
+
+        const [call] = firstArgsOf(editChatProposal) as [{ payload: { args: Record<string, unknown> } }];
+        expect(call.payload.args.payeeId).toBeUndefined();
+      });
+    });
+
+    describe('one side of a currency exchange', () => {
+      const exchangeCard = ({
+        args = {},
+        direction = 'debit' as const,
+        fromAccountId = 'acc-usd' as string | null,
+        toAccountId = 'acc-eur' as string | null,
+      }: {
+        args?: Record<string, string>;
+        direction?: 'debit' | 'credit';
+        fromAccountId?: string | null;
+        toAccountId?: string | null;
+      } = {}) => {
+        const card = paymentCard();
+        card.fields = [
+          requestField,
+          ...Object.entries(args).map(([path, value]) =>
+            buildField({ path, value, display: { kind: 'entity' }, editable: { type: 'entity', entity: 'account' } }),
+          ),
+        ];
+        card.canApply = { ok: true };
+        card.ingestRequest = {
+          ...card.ingestRequest!,
+          amount: direction === 'debit' ? 400 : 360,
+          currencyCode: direction === 'debit' ? 'USD' : 'EUR',
+          direction,
+          conversion: {
+            fromAmount: 400,
+            fromCurrencyCode: 'USD',
+            toAmount: 360,
+            toCurrencyCode: 'EUR',
+            rate: 0.9,
+            usualRate: null,
+            suggestedNote: null,
+            fromAccountId,
+            toAccountId,
+          },
+        };
+
+        return card;
+      };
+
+      it('shows both amounts, the rate and the two accounts the server suggests', () => {
+        const wrapper = mountCard({ card: exchangeCard(), inbox: true });
+
+        expect(wrapper.get('[data-testid="ingest-amount"]').text()).toMatch(/400.*→.*360/);
+        expect(wrapper.get('[data-testid="ingest-conversion"]').text()).toBe('Exchange');
+        expect(wrapper.find('[data-testid="ingest-direction"]').exists()).toBe(false);
+        expect(wrapper.get('[data-testid="ingest-rate"]').text()).toContain('1 USD = 0.9 EUR');
+        const [from, to] = wrapper.findAllComponents(AccountSelectField);
+        expect(from!.props('label')).toBe('Money left');
+        expect(to!.props('label')).toBe('Money arrived');
+        expect(wrapper.find('[data-testid="ingest-lesson"]').exists()).toBe(false);
+      });
+
+      it('sums up the folded card as both amounts and both accounts', () => {
+        const wrapper = mountCard({ card: { ...exchangeCard(), status: 'applied' }, inbox: true });
+
+        expect(wrapper.get('[data-testid="card-summary"]').text()).toMatch(/→.*360.* · Example USD → Example EUR$/);
+      });
+
+      it('sums up the card of the incoming side with the money-out account first', () => {
+        const card = {
+          ...exchangeCard({ direction: 'credit', args: { counterAccountId: 'acc-usd', accountId: 'acc-eur' } }),
+          status: 'applied' as const,
+        };
+
+        expect(mountCard({ card, inbox: true }).get('[data-testid="card-summary"]').text()).toMatch(
+          / · Example USD → Example EUR$/,
+        );
+      });
+
+      it('stores the account of the outgoing side as the card account when the card is the money out', async () => {
+        vi.mocked(editChatProposal).mockResolvedValue(exchangeCard());
+        const wrapper = mountCard({ card: exchangeCard(), inbox: true });
+
+        wrapper.findAllComponents(AccountSelectField)[0]!.vm.$emit('update:modelValue', { id: 'acc-raif' });
+        await flushPromises();
+
+        expect(firstArgsOf(editChatProposal)).toEqual([
+          { proposalId: 'card-1', payload: { revision: 1, args: { requestId: 'req-1', accountId: 'acc-raif' } } },
+        ]);
+      });
+
+      it('stores the account of the outgoing side as the other account when the card is the money in', async () => {
+        vi.mocked(editChatProposal).mockResolvedValue(exchangeCard({ direction: 'credit' }));
+        const wrapper = mountCard({ card: exchangeCard({ direction: 'credit' }), inbox: true });
+
+        wrapper.findAllComponents(AccountSelectField)[0]!.vm.$emit('update:modelValue', { id: 'acc-raif' });
+        await flushPromises();
+
+        expect(firstArgsOf(editChatProposal)).toEqual([
+          {
+            proposalId: 'card-1',
+            payload: { revision: 1, args: { requestId: 'req-1', counterAccountId: 'acc-raif' } },
+          },
+        ]);
+      });
+    });
+
+    describe('an own-account transfer', () => {
+      const entityField = ({ path, value }: { path: string; value: string }) =>
+        buildField({ path, value, display: { kind: 'entity' }, editable: { type: 'entity', entity: 'account' } });
+
+      const transferCard = ({
+        accountId = 'acc-usd' as string | null,
+        counterAccountId = 'acc-usd2' as string | null,
+        direction = 'debit' as 'debit' | 'credit',
+        counterAmount,
+      }: {
+        accountId?: string | null;
+        counterAccountId?: string | null;
+        direction?: 'debit' | 'credit';
+        counterAmount?: number;
+      } = {}) => {
+        const card = paymentCard();
+        card.fields = [
+          requestField,
+          ...(accountId ? [entityField({ path: 'accountId', value: accountId })] : []),
+          buildField({ path: 'direction', value: direction, editable: null }),
+          ...(counterAccountId ? [entityField({ path: 'counterAccountId', value: counterAccountId })] : []),
+          ...(counterAmount !== undefined
+            ? [buildField({ path: 'counterAmount', value: counterAmount, editable: { type: 'money' } })]
+            : []),
+        ];
+        card.canApply = { ok: true };
+        card.ingestRequest = {
+          ...card.ingestRequest!,
+          reason: 'ownTransfer',
+          counterparty: null,
+          sourceName: 'TBC',
+          amount: 699.89,
+          currencyCode: 'USD',
+          direction: 'debit',
+          cardLastDigits: null,
+          summary: null,
+          willLearn: null,
+          ...(counterAccountId && { counter: { accountId: counterAccountId, currencyCode: 'USD', amount: 699.89 } }),
+        };
+
+        return card;
+      };
+
+      const pickers = (wrapper: ReturnType<typeof mountCard>) => wrapper.findAllComponents(AccountSelectField);
+
+      it('shows a transfer with the guessed accounts on the two sides, the card account sending a debit', () => {
+        const wrapper = mountCard({ card: transferCard(), inbox: true });
+
+        expect(wrapper.get('[data-testid="ingest-transfer"]').text()).toBe('Transfer');
+        expect(wrapper.find('[data-testid="ingest-direction"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="ingest-account"]').exists()).toBe(false);
+        const [from, to] = pickers(wrapper);
+        expect(from!.props()).toMatchObject({ label: 'Money left', modelValue: { id: 'acc-usd' } });
+        expect(to!.props()).toMatchObject({ label: 'Money arrived', modelValue: { id: 'acc-usd2' } });
+        expect(approveButton(wrapper).attributes('disabled')).toBeUndefined();
+      });
+
+      it('shows no payee or category for a transfer, and edits it on the card rather than in a form', () => {
+        const wrapper = mountCard({ card: transferCard(), inbox: true });
+
+        expect(wrapper.find('[data-testid="ingest-details"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="edit"]').exists()).toBe(false);
+      });
+
+      it('drops a chosen payee and category once the notice is logged as a transfer', async () => {
+        const card = transferCard({ counterAccountId: null });
+        card.fields.push(
+          buildField({ path: 'payeeId', value: 'payee-1', editable: { type: 'entity', entity: 'payee' } }),
+          buildField({ path: 'categoryId', value: 'cat-1', editable: { type: 'entity', entity: 'category' } }),
+        );
+        vi.mocked(editChatProposal).mockResolvedValue(transferCard());
+        const wrapper = mountCard({ card, inbox: true });
+
+        await wrapper.get('[data-testid="ingest-log-as-transfer"]').trigger('click');
+        pickers(wrapper)[1]!.vm.$emit('update:modelValue', { id: 'acc-usd2' });
+        await flushPromises();
+
+        const [call] = firstArgsOf(editChatProposal) as [{ payload: { args: Record<string, unknown> } }];
+        expect(call.payload.args).toMatchObject({ accountId: 'acc-usd', counterAccountId: 'acc-usd2' });
+        expect(call.payload.args.payeeId).toBeUndefined();
+        expect(call.payload.args.categoryId).toBeUndefined();
+      });
+
+      it('puts the card account on the receiving side once the direction is a credit', () => {
+        const [from, to] = pickers(mountCard({ card: transferCard({ direction: 'credit' }), inbox: true }));
+
+        expect(from!.props('modelValue')).toMatchObject({ id: 'acc-usd2' });
+        expect(to!.props('modelValue')).toMatchObject({ id: 'acc-usd' });
+      });
+
+      it('stores a new receiving account as the other side of a debit', async () => {
+        vi.mocked(editChatProposal).mockResolvedValue(transferCard());
+        const wrapper = mountCard({ card: transferCard(), inbox: true });
+
+        pickers(wrapper)[1]!.vm.$emit('update:modelValue', { id: 'acc-raif' });
+        await flushPromises();
+
+        expect(firstArgsOf(editChatProposal)).toEqual([
+          {
+            proposalId: 'card-1',
+            payload: {
+              revision: 1,
+              args: { requestId: 'req-1', accountId: 'acc-usd', direction: 'debit', counterAccountId: 'acc-raif' },
+            },
+          },
+        ]);
+      });
+
+      it('swaps the two sides in one edit by flipping the direction', async () => {
+        vi.mocked(editChatProposal).mockResolvedValue(transferCard({ direction: 'credit' }));
+        const wrapper = mountCard({ card: transferCard(), inbox: true });
+
+        await wrapper.get('[data-testid="ingest-swap"]').trigger('click');
+        await flushPromises();
+
+        expect(firstArgsOf(editChatProposal)).toEqual([
+          {
+            proposalId: 'card-1',
+            payload: {
+              revision: 1,
+              args: { requestId: 'req-1', accountId: 'acc-usd', direction: 'credit', counterAccountId: 'acc-usd2' },
+            },
+          },
+        ]);
+      });
+
+      it('logs it as a payment instead by dropping the other side and its amount', async () => {
+        vi.mocked(editChatProposal).mockResolvedValue(transferCard({ counterAccountId: null }));
+        const wrapper = mountCard({
+          card: transferCard({ counterAccountId: 'acc-eur', counterAmount: 640 }),
+          inbox: true,
+        });
+
+        await wrapper.get('[data-testid="ingest-log-as-payment"]').trigger('click');
+        await flushPromises();
+
+        expect(firstArgsOf(editChatProposal)).toEqual([
+          {
+            proposalId: 'card-1',
+            payload: { revision: 1, args: { requestId: 'req-1', accountId: 'acc-usd', direction: 'debit' } },
+          },
+        ]);
+      });
+
+      it('offers the single account picker without the other side, and the two sides again on request', async () => {
+        const wrapper = mountCard({ card: transferCard({ accountId: null, counterAccountId: null }), inbox: true });
+
+        expect(wrapper.find('[data-testid="ingest-account"]').exists()).toBe(true);
+        expect(wrapper.get('[data-testid="ingest-direction"]').text()).toBe('Expense');
+        expect(pickers(wrapper)).toHaveLength(1);
+
+        await wrapper.get('[data-testid="ingest-log-as-transfer"]').trigger('click');
+
+        expect(wrapper.get('[data-testid="ingest-transfer"]').text()).toBe('Transfer');
+        expect(pickers(wrapper)).toHaveLength(2);
+        expect(wrapper.find('[data-testid="ingest-account"]').exists()).toBe(false);
+        // Approving now would log a plain payment: it waits for the other side.
+        expect(approveButton(wrapper).attributes('disabled')).toBeDefined();
+      });
+
+      it('asks for the amount of the other side only when its currency differs', async () => {
+        expect(
+          mountCard({ card: transferCard(), inbox: true }).find('[data-testid="ingest-counter-amount"]').exists(),
+        ).toBe(false);
+
+        const other = mountCard({ card: transferCard({ counterAccountId: 'acc-eur' }), inbox: true });
+        expect(other.find('[data-testid="ingest-counter-amount"]').exists()).toBe(true);
+        expect(approveButton(other).attributes('disabled')).toBeDefined();
+
+        vi.mocked(editChatProposal).mockResolvedValue(
+          transferCard({ counterAccountId: 'acc-eur', counterAmount: 640 }),
+        );
+        const input = other.get('[data-testid="ingest-counter-amount"] input');
+        await input.setValue('640');
+        await input.trigger('focusout');
+        await flushPromises();
+
+        expect(firstArgsOf(editChatProposal)).toEqual([
+          {
+            proposalId: 'card-1',
+            payload: {
+              revision: 1,
+              args: {
+                requestId: 'req-1',
+                accountId: 'acc-usd',
+                direction: 'debit',
+                counterAccountId: 'acc-eur',
+                counterAmount: 640,
+              },
+            },
+          },
+        ]);
+      });
+
+      it('holds Approve while a changed amount of the other side is not saved, and saves it on leaving the field', async () => {
+        vi.mocked(editChatProposal).mockResolvedValue(
+          transferCard({ counterAccountId: 'acc-eur', counterAmount: 650 }),
+        );
+        const wrapper = mountCard({
+          card: transferCard({ counterAccountId: 'acc-eur', counterAmount: 640 }),
+          inbox: true,
+        });
+        expect(approveButton(wrapper).attributes('disabled')).toBeUndefined();
+        const input = wrapper.get('[data-testid="ingest-counter-amount"] input');
+
+        await input.setValue('650');
+        expect(approveButton(wrapper).attributes('disabled')).toBeDefined();
+
+        await input.trigger('focusout');
+        await flushPromises();
+
+        expect(firstArgsOf(editChatProposal)).toEqual([
+          {
+            proposalId: 'card-1',
+            payload: {
+              revision: 1,
+              args: {
+                requestId: 'req-1',
+                accountId: 'acc-usd',
+                direction: 'debit',
+                counterAccountId: 'acc-eur',
+                counterAmount: 650,
+              },
+            },
+          },
+        ]);
+      });
+
+      it('drops the amount of the other side when an account in the same currency replaces it', async () => {
+        vi.mocked(editChatProposal).mockResolvedValue(transferCard());
+        const wrapper = mountCard({
+          card: transferCard({ counterAccountId: 'acc-eur', counterAmount: 640 }),
+          inbox: true,
+        });
+
+        pickers(wrapper)[1]!.vm.$emit('update:modelValue', { id: 'acc-usd2' });
+        await flushPromises();
+
+        expect(firstArgsOf(editChatProposal)).toEqual([
+          {
+            proposalId: 'card-1',
+            payload: {
+              revision: 1,
+              args: { requestId: 'req-1', accountId: 'acc-usd', direction: 'debit', counterAccountId: 'acc-usd2' },
+            },
+          },
+        ]);
+      });
+
+      it('sums up the folded card with the money-out account first', () => {
+        const card = { ...transferCard({ direction: 'credit' }), status: 'applied' as const };
+
+        expect(mountCard({ card, inbox: true }).get('[data-testid="card-summary"]').text()).toMatch(
+          / · Spare USD → Example USD$/,
+        );
+      });
+    });
+
+    it('lets the owner write the note, saves it on the card on leaving the field, and holds Approve until then', async () => {
+      const saved = paymentCard({ account: 'acc-raif' });
+      vi.mocked(editChatProposal).mockResolvedValue(saved);
+      const wrapper = mountCard({ card: paymentCard({ account: 'acc-raif' }), inbox: true });
+      const input = wrapper.get('[data-testid="ingest-note-field"] input');
+
+      await input.setValue('October salary');
+      expect(approveButton(wrapper).attributes('disabled')).toBeDefined();
+
+      await input.trigger('focusout');
+      await flushPromises();
+
+      expect(firstArgsOf(editChatProposal)).toEqual([
+        {
+          proposalId: 'card-1',
+          payload: { revision: 1, args: { requestId: 'req-1', accountId: 'acc-raif', note: 'October salary' } },
+        },
+      ]);
+    });
+
+    it('shows the note the history suggested, already on the card', () => {
+      const card = paymentCard({ account: 'acc-raif' });
+      card.fields.push(buildField({ path: 'note', value: 'Monthly salary', editable: { type: 'text' } }));
+
+      const wrapper = mountCard({ card, inbox: true });
+
+      expect((wrapper.get('[data-testid="ingest-note-field"] input').element as HTMLInputElement).value).toBe(
+        'Monthly salary',
+      );
+      expect(approveButton(wrapper).attributes('disabled')).toBeUndefined();
+    });
+
+    it('says nothing about learning when approving teaches nothing', () => {
+      const wrapper = mountCard({ card: paymentCard({ account: 'acc-raif', willLearn: null }), inbox: true });
+
+      expect(wrapper.find('[data-testid="ingest-lesson"]').exists()).toBe(false);
     });
   });
 
@@ -671,7 +1388,7 @@ describe('ProposalCard', () => {
       expect(body.exists()).toBe(true);
       expect(toggle.attributes('aria-controls')).toBe(body.attributes('id'));
       expect(wrapper.find('[data-testid="card-summary"]').exists()).toBe(false);
-      expect(body.text()).toContain('Nord Coffee');
+      expect(wrapper.find('[data-testid="card-body"]').text()).toContain('Nord Coffee');
 
       await toggle.trigger('click');
 
@@ -709,6 +1426,16 @@ describe('ProposalCard', () => {
 
       expect(badge(wrapper).text()).toBe(text);
       expect(badge(wrapper).attributes('data-variant')).toBe(variant);
+    });
+
+    it('shows a card settled somewhere else as Closed in grey, not as Rejected', () => {
+      const wrapper = mountCard({
+        card: createCard({ status: 'rejected', statusReason: 'resolvedElsewhere' }),
+        inbox: true,
+      });
+
+      expect(badge(wrapper).text()).toBe('Closed');
+      expect(badge(wrapper).attributes('data-variant')).toBe('neutral');
     });
   });
 
@@ -775,6 +1502,40 @@ describe('ProposalCard', () => {
       });
     });
 
+    it('sends an emptied note, which the server saves as no note', async () => {
+      vi.mocked(editChatProposal).mockResolvedValue(createCard({ revision: 2 }));
+      const wrapper = mountCard({ card: createCard() });
+
+      await wrapper.find('[data-testid="edit"]').trigger('click');
+      await wrapper.find('[data-testid="field-editor-note"] input').setValue('');
+      await wrapper.find('[data-testid="save-edit"]').trigger('click');
+      await flushPromises();
+
+      expect(firstArgsOf(editChatProposal)).toContainEqual({
+        proposalId: 'card-1',
+        payload: { revision: 1, args: { amount: 12.5, accountId: 'acc-1', categoryId: 'cat-1', note: '' } },
+      });
+    });
+
+    it('edits the note of an inbox confirm card that has none yet', async () => {
+      vi.mocked(editChatProposal).mockResolvedValue(createCard({ revision: 2 }));
+      const card = createCard({
+        toolName: 'confirm_ingest_payment',
+        fields: [fields.amount, { ...fields.note, value: '' }],
+      });
+      const wrapper = mountCard({ card });
+
+      await wrapper.find('[data-testid="edit"]').trigger('click');
+      await wrapper.find('[data-testid="field-editor-note"] input').setValue('Breakfast');
+      await wrapper.find('[data-testid="save-edit"]').trigger('click');
+      await flushPromises();
+
+      expect(firstArgsOf(editChatProposal)).toContainEqual({
+        proposalId: 'card-1',
+        payload: { revision: 1, args: { amount: 12.5, note: 'Breakfast' } },
+      });
+    });
+
     it('leaves edit mode without sending anything on cancel', async () => {
       const wrapper = mountCard({ card: createCard() });
 
@@ -818,12 +1579,37 @@ describe('ProposalCard', () => {
     });
   });
 
+  describe('in the automation inbox', () => {
+    it('offers no comment control, since nobody answers one there', () => {
+      const wrapper = mountCard({ card: createCard(), inbox: true });
+
+      expect(wrapper.find('[data-testid="approve"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="reject"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="comment-toggle"]').exists()).toBe(false);
+    });
+
+    it('says a card settled somewhere else is closed, not rejected by the owner', async () => {
+      const wrapper = await expand(
+        mountCard({ card: createCard({ status: 'rejected', statusReason: 'resolvedElsewhere' }), inbox: true }),
+      );
+
+      expect(wrapper.text()).toContain('Settled somewhere else, so this item is closed.');
+      expect(wrapper.text()).not.toContain('You rejected this change.');
+    });
+
+    it('keeps the rejected line for a card the owner rejected', async () => {
+      const wrapper = await expand(
+        mountCard({ card: createCard({ status: 'rejected', statusReason: 'rejectedByUser' }) }),
+      );
+
+      expect(wrapper.text()).toContain('You rejected this change.');
+    });
+  });
+
   describe('details', () => {
     it('lists the sources', async () => {
       const wrapper = mountCard({
-        card: createCard({
-          sources: [{ type: 'attachment', attachmentId: 'a1', fileName: 'receipt.png' }],
-        }),
+        card: createCard({ sources: [{ type: 'attachment', attachmentId: 'a1', fileName: 'receipt.png' }] }),
       });
 
       expect(wrapper.text()).not.toContain('receipt.png');
@@ -858,7 +1644,7 @@ describe('ProposalCard', () => {
         }),
       });
 
-      const block = wrapper;
+      const block = wrapper.find('[data-testid="card-body"]');
       expect(wrapper.find('[data-testid="card-target"]').exists()).toBe(false);
       expect(wrapper.text()).not.toContain('The record this changes');
       expect(block.text()).toContain('28.10');
@@ -872,6 +1658,28 @@ describe('ProposalCard', () => {
       const wrapper = mountCard({ card: buildCard() });
 
       expect(wrapper.find('[data-testid="card-target"]').exists()).toBe(false);
+    });
+
+    it('titles a card that completes an automation-written transaction "Add details", not "Update"', () => {
+      const completing = mountCard({
+        card: buildCard({
+          kind: 'update',
+          toolName: 'update_transaction',
+          title: { key: 'chat.cards.title.addDetails', params: { entity: 'transaction' } },
+          target,
+        }),
+      });
+      const editing = mountCard({
+        card: buildCard({
+          kind: 'update',
+          toolName: 'update_transaction',
+          title: { key: 'chat.cards.title.update', params: { entity: 'transaction' } },
+          target,
+        }),
+      });
+
+      expect(completing.get('h3').text()).toContain('Add details to transaction');
+      expect(editing.get('h3').text()).toContain('Update transaction');
     });
 
     it('lists an update as one list: the changed field with what it replaces, the others as they are, each once', () => {
@@ -888,7 +1696,7 @@ describe('ProposalCard', () => {
               }),
               namesRecord: true as const,
             },
-            buildField({ path: 'amount', value: 30, before: 28.1, display: { kind: 'money', currencyCode: 'CHF' } }),
+            buildField({ path: 'amount', value: 30, before: 28.1, display: { kind: 'money', currencyCode: 'GEL' } }),
           ],
           target,
         }),
@@ -984,6 +1792,20 @@ describe('ProposalCard', () => {
         expect(amountFieldOf({ wrapper, path: amount }).props('label')).toContain('(GBP)');
       });
 
+      it('gives the amount the decimals of the currency chosen in the form', async () => {
+        const wrapper = await openEditors({
+          card: buildCard({
+            fields: [moneyField({ path: 'amount' }), codeField({ path: 'currencyCode', value: 'USD' })],
+          }),
+        });
+
+        expect(amountFieldOf({ wrapper, path: 'amount' }).props('decimals')).toBe(2);
+
+        await setArg({ wrapper, path: 'currencyCode', value: 'JPY' });
+
+        expect(amountFieldOf({ wrapper, path: 'amount' }).props('decimals')).toBe(0);
+      });
+
       it('goes back to the currency of the record when the account is cleared in the form', async () => {
         const wrapper = await openEditors({
           card: updateCard({
@@ -1005,6 +1827,7 @@ describe('ProposalCard', () => {
       const cases = [
         { toolName: 'update_transaction', path: 'amount' },
         { toolName: 'update_recurring_payment', path: 'expectedAmount' },
+        { toolName: 'confirm_ingest_payment', path: 'amount' },
       ];
 
       it.each(cases)('$toolName edits $path in the currency of the record', async ({ toolName, path }) => {
@@ -1017,6 +1840,18 @@ describe('ProposalCard', () => {
         });
 
         expect(amountFieldOf({ wrapper, path }).props('label')).toContain('(EUR)');
+      });
+
+      it.each(cases)('$toolName edits $path with the decimals of the record', async ({ toolName, path }) => {
+        const wrapper = await openEditors({
+          card: updateCard({
+            toolName,
+            fields: [moneyField({ path, before: 25 })],
+            target: [storedMoney({ path, currencyCode: 'JPY' })],
+          }),
+        });
+
+        expect(amountFieldOf({ wrapper, path }).props('decimals')).toBe(0);
       });
 
       it.each(cases)('$toolName reads and edits $path in one currency', async ({ toolName, path }) => {
@@ -1047,10 +1882,16 @@ describe('ProposalCard', () => {
         expect(row.get('[data-testid="field-before"]').text()).toContain('€25.00');
       });
 
-      it('labels its editor in that currency', async () => {
-        const wrapper = await openEditors({ card });
+      it('labels and rounds its editor in that currency', async () => {
+        const jpy = updateCard({
+          toolName: 'update_loan',
+          fields: [{ ...stated, display: { kind: 'money', currencyCode: 'JPY' } }],
+        });
 
-        expect(amountFieldOf({ wrapper, path: 'currentBalance' }).props('label')).toContain('(EUR)');
+        const wrapper = await openEditors({ card: jpy });
+
+        expect(amountFieldOf({ wrapper, path: 'currentBalance' }).props('label')).toContain('(JPY)');
+        expect(amountFieldOf({ wrapper, path: 'currentBalance' }).props('decimals')).toBe(0);
       });
     });
 
@@ -1065,10 +1906,11 @@ describe('ProposalCard', () => {
         ],
       });
 
-      it('edits in the currency of the loan', async () => {
+      it('edits in the currency of the loan, with its decimals', async () => {
         const wrapper = await openEditors({ card: jpy });
 
         expect(amountFieldOf({ wrapper, path: 'minPayment' }).props('label')).toContain('(JPY)');
+        expect(amountFieldOf({ wrapper, path: 'minPayment' }).props('decimals')).toBe(0);
       });
 
       it('sends a number back', async () => {
@@ -1078,6 +1920,24 @@ describe('ProposalCard', () => {
         await flushPromises();
 
         expect(editorOf({ wrapper, path: 'minPayment' }).emitted('update:modelValue')?.at(-1)).toEqual([950]);
+      });
+    });
+
+    describe('a template', () => {
+      const target = [storedMoney({ path: 'amount', value: 25, currencyCode: 'EUR' })];
+
+      it('names its stored amount in the currency of its account on the folded summary', () => {
+        const wrapper = mountCard({
+          card: buildCard({
+            kind: 'delete',
+            toolName: 'delete_transaction_template',
+            status: 'applied',
+            fields: [],
+            target,
+          }),
+        });
+
+        expect(wrapper.get('[data-testid="card-summary"]').text()).toContain('€25.00');
       });
     });
 
@@ -1135,35 +1995,48 @@ describe('ProposalCard', () => {
       });
     });
 
-    it('names the stored amount of a template in the currency of its account on the folded summary', () => {
-      const wrapper = mountCard({
-        card: buildCard({
-          kind: 'delete',
-          toolName: 'delete_transaction_template',
-          status: 'applied',
-          fields: [],
-          target: [storedMoney({ path: 'amount', value: 25, currencyCode: 'EUR' })],
-        }),
-      });
+    describe('the other side of a logged transfer', () => {
+      it('edits the counter amount in the currency of the counter account, following the form', async () => {
+        const wrapper = await openEditors({
+          card: buildCard({
+            toolName: 'log_ingest_request',
+            fields: [
+              moneyField({ path: 'counterAmount' }),
+              accountField({ value: 'acc-1' }),
+              accountField({ path: 'counterAccountId', value: 'acc-gbp' }),
+            ],
+          }),
+        });
 
-      expect(wrapper.get('[data-testid="card-summary"]').text()).toContain('€25.00');
+        expect(amountFieldOf({ wrapper, path: 'counterAmount' }).props('label')).toContain('(GBP)');
+
+        await setArg({ wrapper, path: 'counterAccountId', value: 'acc-jpy' });
+
+        expect(amountFieldOf({ wrapper, path: 'counterAmount' }).props('label')).toContain('(JPY)');
+        expect(amountFieldOf({ wrapper, path: 'counterAmount' }).props('decimals')).toBe(0);
+      });
     });
 
-    it('reads a payment that moves to an account in another currency: the new amount in the new one, the old in the old', () => {
-      const wrapper = mountCard({
-        card: updateCard({
-          toolName: 'update_transaction',
-          fields: [
-            moneyField({ path: 'amount', value: 30, before: 25 }),
-            accountField({ value: 'acc-gbp', before: 'acc-1' }),
-          ],
-          target: [storedMoney({ path: 'amount', value: 25, currencyCode: 'USD' })],
-        }),
-      });
+    describe('a payment that moves to an account in another currency', () => {
+      it.each(['update_transaction', 'confirm_ingest_payment'])(
+        '%s reads the new amount in the new currency and the old amount in the old one',
+        (toolName) => {
+          const wrapper = mountCard({
+            card: updateCard({
+              toolName,
+              fields: [
+                moneyField({ path: 'amount', value: 30, before: 25 }),
+                accountField({ value: 'acc-gbp', before: 'acc-1' }),
+              ],
+              target: [storedMoney({ path: 'amount', value: 25, currencyCode: 'USD' })],
+            }),
+          });
 
-      const row = wrapper.findAll('[data-tone="changed"]')[0]!;
-      expect(row.get('[data-testid="field-value"]').text()).toBe('£30.00');
-      expect(row.get('[data-testid="field-before"]').text()).toContain('$25.00');
+          const row = wrapper.findAll('[data-tone="changed"]')[0]!;
+          expect(row.get('[data-testid="field-value"]').text()).toBe('£30.00');
+          expect(row.get('[data-testid="field-before"]').text()).toContain('$25.00');
+        },
+      );
     });
   });
 

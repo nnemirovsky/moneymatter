@@ -3,6 +3,9 @@ import { isHttpsUrl } from '@/common/utils/external-url';
 import { PORTFOLIO_TABS } from '@/pages/portfolios/portfolio-tabs';
 import { ROUTES_NAMES } from '@/routes/constants';
 import {
+  type AutomationInboxPayload,
+  type ChatCardsWaitingPayload,
+  type ChatReplyReadyPayload,
   type GoalReachedNotificationPayload,
   NOTIFICATION_TYPES,
   RESOURCE_TYPES,
@@ -178,6 +181,28 @@ export const buildNotificationRoute = (notification: NotificationStruct): Notifi
       if (!url || !isHttpsUrl(url)) return null;
       return { kind: 'external', href: url };
     }
+
+    case NOTIFICATION_TYPES.chatReplyReady:
+    case NOTIFICATION_TYPES.chatCardsWaiting:
+    case NOTIFICATION_TYPES.automationInbox: {
+      // An in-app route, so a tap on the push inside the installed home-screen app moves its router
+      // to the thread and never reloads the page or leaves for the browser.
+      const payload = notification.payload as
+        | Partial<ChatReplyReadyPayload | ChatCardsWaitingPayload | AutomationInboxPayload>
+        | undefined;
+      if (!payload?.threadId) return null;
+      return {
+        kind: 'spa',
+        to: { name: ROUTES_NAMES.chatThread, params: { threadId: payload.threadId } },
+      };
+    }
+
+    case NOTIFICATION_TYPES.ingestAttention:
+      // The setup page is where the payment's limits, sources and failed requests are handled.
+      return {
+        kind: 'spa',
+        to: { name: ROUTES_NAMES.accountIosAutomation },
+      };
 
     default:
       return null;

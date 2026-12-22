@@ -77,6 +77,12 @@ export interface BackupTableDef<Name extends string = BackupFileName> {
   stripSecret?: 'bankCredentials' | 'aiKeys';
   /** Drop a row on restore that breaks an app-level rule the DB constraints don't cover. */
   isValidRow?: (params: { row: Record<string, unknown> }) => boolean;
+  /**
+   * Columns written as null on restore whatever the archive holds. For references to rows that are
+   * never backed up (a chat card lives and dies with its thread, which the restore wipes), so the
+   * archive's id would point at nothing.
+   */
+  nullOnRestore?: readonly string[];
 }
 
 /**
@@ -314,6 +320,21 @@ const TABLE_DEFS = [
 
   // tier 4
   {
+    fileName: 'card-account-mappings',
+    model: models.CardAccountMappings,
+    tier: 4,
+    scope: { strategy: 'userColumn', column: 'userId' },
+    restoreMode: 'insert',
+  },
+  {
+    fileName: 'notification-sources',
+    model: models.NotificationSources,
+    tier: 4,
+    scope: { strategy: 'userColumn', column: 'userId' },
+    restoreMode: 'insert',
+    nullOnRestore: ['proposalId'],
+  },
+  {
     fileName: 'loan-payment-tags',
     model: models.LoanPaymentTags,
     tier: 4,
@@ -444,6 +465,14 @@ const TABLE_DEFS = [
   },
 
   // tier 5
+  {
+    fileName: 'duplicate-suggestions',
+    model: models.DuplicateSuggestions,
+    tier: 5,
+    scope: { strategy: 'userColumn', column: 'userId' },
+    restoreMode: 'insert',
+    nullOnRestore: ['proposalId'],
+  },
   {
     fileName: 'transaction-splits',
     model: models.TransactionSplits,
@@ -700,6 +729,24 @@ export const BACKUP_EXCLUDED: readonly BackupExcludedDef[] = [
   {
     model: models.UserFeedbackEmails,
     reason: 'Record of feedback emails this server sent; restoring it elsewhere means nothing there.',
+  },
+  {
+    model: models.IngestTokens,
+    reason: 'Credentials, stored hashed; a restored hash is useless and a restore must not resurrect a revoked token.',
+  },
+  {
+    model: models.IngestRequests,
+    reason:
+      'Operational log that holds raw merchant text and points at tokens and transactions that are not restored with it.',
+  },
+  {
+    model: models.IngestDebugEvents,
+    reason:
+      'Operator debugging trace of ingest requests, short-lived, with encrypted notification text; never user data to restore.',
+  },
+  {
+    model: models.IngestSettings,
+    reason: 'Cloudflare Access credentials, encrypted for this instance; a restored copy would not decrypt elsewhere.',
   },
   {
     model: models.PushSubscriptions,

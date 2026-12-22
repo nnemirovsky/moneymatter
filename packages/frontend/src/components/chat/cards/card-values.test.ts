@@ -143,6 +143,14 @@ describe('moneyCurrencyOf', () => {
     expect(moneyCurrencyOf({ card, path: 'expectedAmount', accountCurrency, baseCurrencyCode: 'USD' })).toBe('GEL');
   });
 
+  it('uses the counter account for a counter amount', () => {
+    const card = buildCard({
+      fields: [buildField({ path: 'accountId', value: 'usd' }), buildField({ path: 'counterAccountId', value: 'eur' })],
+    });
+
+    expect(moneyCurrencyOf({ card, path: 'counterAmount', accountCurrency, baseCurrencyCode: 'CAD' })).toBe('EUR');
+  });
+
   it('reads the values it is given over the ones on the card', () => {
     const card = buildCard({ fields: [buildField({ path: 'currencyCode', value: 'GBP' })] });
 

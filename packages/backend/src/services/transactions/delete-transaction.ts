@@ -5,6 +5,7 @@ import { logger } from '@js/utils/logger';
 import PortfolioTransfers from '@models/investments/portfolio-transfers.model';
 import RefundTransactions from '@models/refund-transactions.model';
 import * as Transactions from '@models/transactions.model';
+import { settleTransactionCards } from '@services/chat/inbox/inbox-resolution';
 import { deletePortfolioTransfer } from '@services/investments/portfolios/transfers';
 import { assertSharedWritePhase1Guards } from '@services/sharing/auth/authorize-account-write.service';
 import { syncRefundLinkedFlags } from '@services/tx-refunds/sync-refund-linked-flags';
@@ -14,6 +15,7 @@ import { withTransaction } from '../common/with-transaction';
 import { getWritableTransactionById } from './get-by-id';
 import { isLinkedLeg, syncPaymentLegs } from './payment-legs';
 import { assertPlannedWriteAllowed } from './planned-matching/assert-planned-invariants';
+import { markSuggestionsStale } from './reconciliation/duplicate-suggestions';
 import { trashTransaction } from './trash/trash-transaction';
 
 // Phase-1 guards block recipient deletes that cross into linking semantics
@@ -64,6 +66,12 @@ export const deleteTransaction = withTransaction(
       // The FK only nulls the link, since a cascade would skip the balance hooks.
       await syncPaymentLegs({ userId, mainTxId: id, legs: null });
 
+      // The row is about to go for good; a duplicate suggestion naming it goes stale first, while its
+      // foreign key still points at the row (the delete then nulls that side and keeps the suggestion).
+      await markSuggestionsStale({ transactionIds: [id] });
+      // The cards that asked the owner about the payment (confirm it, link it) have nothing left to ask.
+      await settleTransactionCards({ transactionIds: [id] });
+
       // The model's deleteTransactionById filters by `(id, userId)` — pass the row's
       // actual creator userId rather than the caller's so a recipient with `'all'`
       // scope can delete owner-authored rows after the auth gate above.
@@ -107,6 +115,10 @@ export const deleteTransaction = withTransaction(
         const transferTransactions = await Transactions.default.findAll({
           where: { transferId },
         });
+
+        const legIds = transferTransactions.map((transferTx) => transferTx.id);
+        await markSuggestionsStale({ transactionIds: legIds });
+        await settleTransactionCards({ transactionIds: legIds });
 
         // Sequential: a bank-synced leg rejects the delete, and the rollback
         // must not race the other leg's queries.

@@ -150,6 +150,11 @@ const cardsIn = ({ events }: { events: ChatRunEvent[] }) =>
 const noticesIn = ({ events }: { events: ChatRunEvent[] }) =>
   events.flatMap((event) => (event.type === 'part.started' && event.part.type === 'notice' ? [event.part] : []));
 
+const toolCallEvents = ({ events }: { events: ChatRunEvent[] }) =>
+  events.filter(
+    (event) => (event.type === 'part.started' && event.part.type === 'toolCall') || event.type === 'part.updated',
+  );
+
 describe('buildChatToolkit', () => {
   beforeEach(() => {
     jest.mocked(buildMcpAuthInfo).mockReset();
@@ -251,6 +256,76 @@ describe('buildChatToolkit', () => {
     });
   });
 
+  describe('tool call parts', () => {
+    it('emits no part for a call unless the run asks for them: the AI SDK runner writes its own', async () => {
+      const { toolkit, events } = setup({ implementations: { get_categories: () => [] } });
+
+      await call({ toolkit, name: 'get_categories' });
+
+      expect(toolCallEvents({ events })).toEqual([]);
+    });
+
+    it('opens a running part before the call and closes it with the outcome when the run asks for them', async () => {
+      const { toolkit, events } = setup({
+        implementations: { get_categories: () => [{ id: 'c1' }] },
+        runOverrides: { announceToolCalls: true },
+      });
+
+      await call({ toolkit, name: 'get_categories', callId: 'call-1' });
+
+      const [started, updated] = toolCallEvents({ events });
+      expect(started).toEqual({
+        type: 'part.started',
+        part: {
+          type: 'toolCall',
+          id: expect.any(String),
+          callId: 'call-1',
+          toolName: 'get_categories',
+          args: {},
+          status: 'running',
+        },
+      });
+      expect(updated).toEqual({
+        type: 'part.updated',
+        partId: started!.type === 'part.started' ? started!.part.id : 'missing',
+        patch: { durationMs: expect.any(Number), status: 'ok', resultSummary: expect.any(String) },
+      });
+    });
+
+    it('closes the part with the error when the call fails', async () => {
+      const { toolkit, events } = setup({
+        implementations: {
+          get_categories: () => {
+            throw new Error('no such thing');
+          },
+        },
+        runOverrides: { announceToolCalls: true },
+      });
+
+      await call({ toolkit, name: 'get_categories' });
+
+      expect(toolCallEvents({ events }).at(-1)).toMatchObject({
+        type: 'part.updated',
+        patch: { status: 'error', error: expect.stringContaining('no such thing') },
+      });
+    });
+
+    it('opens no part for a call refused while the run waits for an answer', async () => {
+      const { toolkit, events } = setup({ runOverrides: { announceToolCalls: true } });
+
+      await call({
+        toolkit,
+        name: 'ask_clarification',
+        input: { question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] },
+      });
+      const before = toolCallEvents({ events }).length;
+      const refused = await call({ toolkit, name: 'get_categories' });
+
+      expect(refused.isError).toBe(true);
+      expect(toolCallEvents({ events })).toHaveLength(before);
+    });
+  });
+
   describe('reads', () => {
     it('runs a read through entry.invoke with read-only scopes and the chat client id', async () => {
       const { toolkit, handler } = setup({ implementations: { search_transactions: () => [{ id: 't1' }] } });
@@ -301,6 +376,18 @@ describe('buildChatToolkit', () => {
       expect(result.text).toMatch(/truncated/i);
       expect(toolkit.getReadResult({ callId: 'call-big' })).toBe(JSON.stringify(big));
       expect(toolkit.getReadResult({ callId: 'other' })).toBeNull();
+    });
+
+    it('tells a run that reports its own tool calls the id of each read, so an analysis can name it', async () => {
+      const { toolkit } = setup({
+        implementations: { get_categories: () => ['a'] },
+        runOverrides: { announceToolCalls: true },
+      });
+
+      const result = await call({ toolkit, name: 'get_categories', callId: 'call-id-7' });
+
+      expect(result.text).toContain('["a"]');
+      expect(result.text).toMatch(/call id: call-id-7\]$/);
     });
 
     it('leaves a result under the cap whole', async () => {
@@ -1019,8 +1106,9 @@ describe('buildChatToolkit', () => {
       expect(result.isError).toBe(true);
     });
 
-    it('shows the question and marks the run as waiting', async () => {
-      const { toolkit, events, run } = setup();
+    it('shows the question, marks the run as waiting and signals the runner', async () => {
+      const onAwaitingClarification = jest.fn();
+      const { toolkit, events, run } = setup({ runOverrides: { onAwaitingClarification } });
 
       const result = await call({ toolkit, name: 'ask_clarification', input: question });
 
@@ -1040,6 +1128,7 @@ describe('buildChatToolkit', () => {
         },
       });
       expect(toolkit.isAwaitingClarification()).toBe(true);
+      expect(onAwaitingClarification).toHaveBeenCalledTimes(1);
       expect(run.textPolicy.hasCard()).toBe(true);
     });
 

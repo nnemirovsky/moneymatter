@@ -43,7 +43,7 @@ export function zodToModelSchema({ schema }: { schema: z.ZodType }): JsonSchema 
 
 /**
  * Shows every uuid position as a plain string. A call may refer to a card that does not exist yet with
- * a `$proposal:<id>` ref, so the provider's own schema check must not insist on a
+ * a `$proposal:<id>` ref, so the provider's own schema check (and the bridge's) must not insist on a
  * uuid; the real schema still runs in `execute`. A plain string says it in a few tokens, where a uuid
  * alternative next to a ref pattern repeated at every id position cost over 4 KB on each step.
  */
@@ -155,7 +155,7 @@ export function parseWriteInput({ entry, input }: { entry: ToolCatalogEntry; inp
 }
 
 /**
- * The check a provider runs on a call before `execute`. It only checks: a valid
+ * The check a provider (or the bridge) runs on a call before `execute`. It only checks: a valid
  * input comes back as the very object it was given, `$proposal:` refs and `_chat` intact.
  */
 export function createInputValidator({

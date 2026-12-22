@@ -33,10 +33,29 @@ describe('planInvalidation', () => {
   it('maps entities to the global prefixes of the queries that show them', () => {
     expect(planInvalidation({ kinds: ['transaction'] })).toMatchObject({ all: false, prefixes: [transactionChange] });
     expect(planInvalidation({ kinds: ['ventureDeal'] })).toMatchObject({ all: false, prefixes: [ventureChange] });
+    expect(planInvalidation({ kinds: ['customCurrency'] })).toMatchObject({
+      all: false,
+      prefixes: expect.arrayContaining([VUE_QUERY_GLOBAL_PREFIXES.currencies, transactionChange]),
+    });
     expect(planInvalidation({ kinds: ['userCurrency'] })).toMatchObject({
       all: false,
       prefixes: expect.arrayContaining([VUE_QUERY_GLOBAL_PREFIXES.currencies, transactionChange]),
     });
+  });
+
+  it('refreshes the payee lookups with the transactions, since a change may have created the payee', () => {
+    const plan = planInvalidation({ kinds: ['transaction'] });
+
+    expect(plan.all).toBe(false);
+    if (plan.all) return;
+    expect(plan.keys).toEqual(
+      expect.arrayContaining([
+        VUE_QUERY_CACHE_KEYS.payeesLookup,
+        VUE_QUERY_CACHE_KEYS.payeesList,
+        VUE_QUERY_CACHE_KEYS.payeeById,
+      ]),
+    );
+    expect(matchesInvalidationPlan({ plan, queryKey: VUE_QUERY_CACHE_KEYS.payeesLookup })).toBe(true);
   });
 
   it('joins the targets of several entities without repeating one', () => {

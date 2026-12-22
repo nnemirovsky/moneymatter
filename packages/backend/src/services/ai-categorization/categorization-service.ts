@@ -19,6 +19,7 @@ import {
   classifyAiCallFailure,
   createAIClient,
   describeMissingAiConfiguration,
+  describeQuotaExhausted,
   describeRateLimited,
   hitOutputCeiling,
   isUserFixableEndpointDown,
@@ -28,6 +29,8 @@ import {
 } from '@services/ai';
 import { trackAiUsage } from '@services/ai/track-ai-usage';
 import { applyCategoryDefaultTagsOnAiCategorization } from '@services/categories/default-tags';
+import { DOMAIN_EVENTS, eventBus, type TransactionsAiCategorizedPayload } from '@services/common/event-bus';
+import { runAfterCommit } from '@services/common/run-after-commit';
 import { sseManager } from '@services/common/sse';
 import { withTransaction } from '@services/common/with-transaction';
 import { syncLegsOfMains } from '@services/transactions/payment-legs';
@@ -95,6 +98,8 @@ async function resolveStopReason({
       return markEndpointUnreachable({ userId, aiClient });
     case 'blocked-address':
       return CUSTOM_ENDPOINT_ADDRESS_BLOCKED_ERROR_MESSAGE;
+    case 'quota-exhausted':
+      return describeQuotaExhausted({ aiClient });
     case 'rate-limited':
       return describeRateLimited({ aiClient, cause });
     case 'temporary':
@@ -301,7 +306,13 @@ const applyCategorizationResults = withTransaction(async function ({
   );
 
   await applyCategoryDefaultTagsOnAiCategorization({ userId, assignments });
-  await syncLegsOfMains({ mainIds: assignments.flatMap((assignment) => assignment.transactionIds) });
+  const transactionIds = assignments.flatMap((assignment) => assignment.transactionIds);
+  await syncLegsOfMains({ mainIds: transactionIds });
+
+  if (transactionIds.length) {
+    const payload: TransactionsAiCategorizedPayload = { userId, transactionIds };
+    await runAfterCommit({ fn: () => eventBus.emit(DOMAIN_EVENTS.TRANSACTIONS_AI_CATEGORIZED, payload) });
+  }
 });
 
 /**

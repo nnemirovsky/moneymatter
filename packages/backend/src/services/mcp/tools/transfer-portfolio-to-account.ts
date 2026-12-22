@@ -1,5 +1,12 @@
-import { dateString, isoCurrencyCode, positiveAmountString, recordId } from '@common/lib/zod/custom-types';
+import {
+  dateString,
+  ianaTimeZone,
+  isoCurrencyCode,
+  positiveAmountString,
+  recordId,
+} from '@common/lib/zod/custom-types';
 import { portfolioToAccountTransfer } from '@services/investments/portfolios/transfers';
+import { getStoredTimezone } from '@services/user-settings/get-user-timezone';
 import { z } from 'zod';
 
 import { defineTool } from '../define-tool';
@@ -20,6 +27,9 @@ export const transferPortfolioToAccountTool = defineTool({
     ),
     date: dateString().describe('Transfer date in YYYY-MM-DD format'),
     description: z.string().optional().describe('Optional note for the transfer'),
+    timeZone: ianaTimeZone()
+      .optional()
+      .describe("IANA zone to record on the transfer's transaction. Default: the user's own zone"),
     existingTransactionId: recordId()
       .optional()
       .describe(
@@ -35,6 +45,7 @@ export const transferPortfolioToAccountTool = defineTool({
       currencyCode: args.currencyCode,
       date: args.date,
       description: args.description ?? null,
+      timeZone: args.timeZone ?? (await getStoredTimezone({ userId })),
       existingTransactionId: args.existingTransactionId,
     });
 

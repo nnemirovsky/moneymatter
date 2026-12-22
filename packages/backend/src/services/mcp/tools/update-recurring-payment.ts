@@ -1,9 +1,9 @@
+import { recordId } from '@common/lib/zod/custom-types';
 import {
   updateSubscriptionBodySchema,
   updateSubscriptionBodyShape as shape,
 } from '@controllers/subscriptions/shared-schemas';
 import { updateSubscription } from '@services/subscriptions';
-import { z } from 'zod';
 
 import { defineTool } from '../define-tool';
 import { recurringPaymentExtraInputs, recurringPaymentMatchingRulesUpdateInput } from './recurring-payment-inputs';
@@ -15,7 +15,7 @@ export const updateRecurringPaymentTool = defineTool({
   description:
     'Update fields on an existing recurring payment. Only provided fields are changed; matchingRules, tagIds and remindBefore replace the stored list. To toggle active state use toggle_recurring_payment_active instead.',
   input: {
-    id: z.string().describe('UUID of the recurring payment to update'),
+    id: recordId().describe('UUID of the recurring payment to update'),
     name: shape.name.describe('New display name'),
     frequency: shape.frequency.describe(
       'New billing frequency: weekly, biweekly, semi_monthly (needs anchorDay and secondAnchorDay unless already semi_monthly), monthly, quarterly, semi_annual, annual, or custom (needs intervalUnit and intervalCount unless already custom)',

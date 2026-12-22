@@ -16,6 +16,7 @@ const VARIANT_CLASSES: Record<Variant, { pill: string; dot: string }> = {
 
 <template>
   <span
+    :data-variant="variant"
     :class="
       cn(
         'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold',

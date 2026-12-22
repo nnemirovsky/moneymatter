@@ -13,4 +13,9 @@ export const LANGUAGE_ENTRIES: SettingsSearchEntry[] = [
     labelKey: 'settings.general.timezone.label',
     descriptionKey: 'settings.general.timezone.description',
   },
+  {
+    id: 'clock-format',
+    page: 'language',
+    labelKey: 'settings.language.timeZone.clockLabel',
+  },
 ];

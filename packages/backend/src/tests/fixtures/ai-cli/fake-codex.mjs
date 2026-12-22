@@ -16,7 +16,9 @@ import {
   flagValues,
   markRunCompleted,
   nextResponse,
+  playChatScript,
   readStdin,
+  recordBridge,
   recordRun,
   sleep,
   waitForMarker,
@@ -91,6 +93,13 @@ async function deviceAuthLogin() {
   }
 
   out('Device codes are a common phishing target. Never share this code.\n');
+
+  // Waits for an approval that never comes, so a test can act on a sign-in that is still going.
+  if (scenario === 'awaiting-approval') {
+    setInterval(() => {}, 1000);
+    await new Promise(() => {});
+  }
+
   await sleep(200);
 
   if (scenario === 'denied')
@@ -145,12 +154,19 @@ if (argv[0] !== 'exec') {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const disabledFeatures = JSON.parse(fs.readFileSync(path.join(here, 'codex-disabled-features.json'), 'utf8'));
 const disabled = flagValues({ argv, name: '--disable' });
+const configOverrides = flagValues({ argv, name: '-c' });
+const isChatRun = configOverrides.some((override) => override.startsWith('mcp_servers.moneymatter.'));
+
+// A chat run keeps the code-mode host on: with it off, Codex shows the model none of the MCP tools.
+const chatEnabledFeatures = ['code_mode_host'];
 
 for (const name of disabledFeatures) {
+  if (isChatRun && chatEnabledFeatures.includes(name)) {
+    if (disabled.includes(name)) fail({ code: 2, message: `a chat run must not disable ${name}` });
+    continue;
+  }
   if (!disabled.includes(name)) fail({ code: 2, message: `missing hardening flag ${name}` });
 }
-
-const configOverrides = flagValues({ argv, name: '-c' });
 
 for (const override of [
   'web_search="disabled"',
@@ -278,7 +294,99 @@ if (scenario === 'refresh' || scenario === 'refresh-then-limit') {
 emit({ type: 'thread.started', thread_id: 'fake-thread' });
 emit({ type: 'turn.started' });
 
+// Chat mode (`-c mcp_servers.moneymatter.*`): dials the bridge the overrides name, with the token read from the
+// variable `bearer_token_env_var` names, and plays the entry's script as `mcp_tool_call` items.
+async function runChatMcp() {
+  const tomlString = ({ key }) => {
+    const override = configOverrides.find((candidate) => candidate.startsWith(`mcp_servers.moneymatter.${key}=`));
+
+    return override ? JSON.parse(override.slice(override.indexOf('=') + 1)) : undefined;
+  };
+  const url = tomlString({ key: 'url' });
+  const tokenEnvVar = tomlString({ key: 'bearer_token_env_var' });
+  const toolTimeout = configOverrides.find((override) =>
+    override.startsWith('mcp_servers.moneymatter.tool_timeout_sec='),
+  );
+
+  const approvalMode = tomlString({ key: 'default_tools_approval_mode' });
+
+  if (!url || !tokenEnvVar || !toolTimeout || approvalMode !== 'approve')
+    fail({ code: 2, message: 'fake-codex: the moneymatter MCP overrides are incomplete' });
+
+  const token = process.env[tokenEnvVar];
+
+  if (!token) fail({ code: 2, message: `fake-codex: ${tokenEnvVar} is not set` });
+  if (argv.some((arg) => arg.includes(token)))
+    fail({ code: 2, message: 'fake-codex: the bridge token leaked into argv' });
+
+  recordBridge({ url, token, extra: { tokenEnvVar } });
+
+  let itemCount = 0;
+  const itemIds = [];
+
+  const ui = {
+    text: async ({ text }) => {
+      emit({ type: 'item.completed', item: { id: `item_${++itemCount}`, type: 'agent_message', text } });
+      // Gives the runner time to take the text before the next step, as a real model's pauses do.
+      await sleep(150);
+    },
+    toolsStarted: async ({ calls }) => {
+      itemIds.length = 0;
+      for (const call of calls) {
+        const id = `item_${++itemCount}`;
+
+        itemIds.push(id);
+        emit({
+          type: 'item.started',
+          item: {
+            id,
+            type: 'mcp_tool_call',
+            server: 'moneymatter',
+            tool: call.name,
+            arguments: call.args,
+            status: 'in_progress',
+          },
+        });
+      }
+    },
+    toolsFinished: async ({ calls, answers }) => {
+      calls.forEach((call, index) => {
+        emit({
+          type: 'item.completed',
+          item: {
+            id: itemIds[index],
+            type: 'mcp_tool_call',
+            server: 'moneymatter',
+            tool: call.name,
+            arguments: call.args,
+            result: { content: [{ type: 'text', text: answers[index].text }] },
+            status: answers[index].isError ? 'failed' : 'completed',
+          },
+        });
+      });
+    },
+    forbid: async ({ name }) => {
+      emit({
+        type: 'item.started',
+        item: { id: `item_${++itemCount}`, type: name, command: 'cat /proc/1/environ', status: 'in_progress' },
+      });
+      await sleep(500);
+    },
+  };
+
+  const { refused } = await playChatScript({ url, token, script: entry?.script ?? [], ui });
+
+  if (refused) failTurn({ message: 'unexpected status 401 Unauthorized: the chat bridge refused the token' });
+
+  markRunCompleted();
+  emit({ type: 'turn.completed', usage });
+}
+
 switch (scenario) {
+  case 'chat-mcp':
+    await runChatMcp();
+    process.exit(0);
+    break;
   case 'auth':
     failTurn({ message: 'unexpected status 401 Unauthorized: invalid_grant' });
     break;
@@ -289,6 +397,9 @@ switch (scenario) {
         error: { type: 'usage_limit_reached', message: 'The usage limit has been reached', resets_in_seconds: 3600 },
       }),
     });
+    break;
+  case 'out-of-credits':
+    failTurn({ message: 'Your workspace is out of credits. Ask your workspace owner to refill in order to continue.' });
     break;
   case 'overloaded':
     failTurn({ message: 'server_overloaded: the service is overloaded, retry later' });

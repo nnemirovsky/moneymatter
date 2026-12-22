@@ -41,6 +41,21 @@
             </Button>
           </DesktopOnlyTooltip>
 
+          <DesktopOnlyTooltip :content="$t('transactions.bulkTimeZone.button')" :disabled="!isMobileMode">
+            <Button
+              variant="outline"
+              :size="isMobileMode ? 'icon-sm' : 'sm'"
+              :disabled="isBulkLoading"
+              :aria-label="isMobileMode ? $t('transactions.bulkTimeZone.button') : undefined"
+              @click="isBulkTimeZoneDialogOpen = true"
+            >
+              <GlobeIcon class="size-4" />
+              <template v-if="!isMobileMode">
+                {{ $t('transactions.bulkTimeZone.button') }}
+              </template>
+            </Button>
+          </DesktopOnlyTooltip>
+
           <DropdownMenu>
             <!-- Tooltip wraps the trigger (not nested inside) – reka-ui's as-child
                  can't merge a click handler through the tooltip's fragment root. -->
@@ -317,6 +332,8 @@ import { usePayeeLookup } from '@/composable/data-queries/payees';
 import { type MatchingTransactions, useBulkTransactionActions } from '@/composable/use-bulk-transaction-actions';
 import { cn } from '@/lib/utils';
 import type { LegFilters } from '@bt/shared/transactions/leg-filters';
+import { useAccountsStore } from '@/stores/accounts';
+import { useUserStore } from '@/stores/user';
 import {
   SORT_DIRECTIONS,
   TRANSACTION_SORT_FIELD,
@@ -324,10 +341,12 @@ import {
   type UpdateTransactionBody,
 } from '@bt/shared/types';
 import { useVirtualizer } from '@tanstack/vue-virtual';
+import { storeToRefs } from 'pinia';
 import { useElementSize, useEventListener } from '@vueuse/core';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  GlobeIcon,
   GroupIcon,
   ListPlusIcon,
   PencilIcon,
@@ -410,8 +429,18 @@ const {
 const columnCount = computed(() => props.visibleColumns.length + 2);
 
 // Payee name + logo: transactions carry only payeeId; resolve from the full
-// payee lookup so any payee resolves, not just the truncated top-50 dropdown list.
-const { byId: payeeById } = usePayeeLookup();
+// payee lookup so any payee resolves, not just the truncated top-50 dropdown list. The rows name the payees
+// they show, so a payee created since the lookup was loaded (an ingest job, another device) is fetched, not blank.
+// A row on an account shared with the caller carries a payee of the account owner, which the caller's own lookup
+// never holds, so only rows on the caller's accounts are watched.
+const { accountsRecord } = storeToRefs(useAccountsStore());
+const { user: currentUser } = storeToRefs(useUserStore());
+const { byId: payeeById } = usePayeeLookup({
+  referencedIds: () =>
+    displayTransactions.value
+      .filter((tx) => accountsRecord.value[tx.accountId]?.userId === currentUser.value?.id)
+      .map((tx) => tx.payeeId),
+});
 
 // Transaction detail dialog
 const { isDialogVisible, dialogProps, isCompactDialog, handleRecordClick, closeDialog } = useManageTransactionDialog();
@@ -437,6 +466,7 @@ const {
   selectAllState,
   handleSelectAllToggle,
   isBulkEditDialogOpen,
+  isBulkTimeZoneDialogOpen,
   isCreateGroupDialogOpen,
   isAddToGroupDialogOpen,
   isBulkDeleteDialogOpen,

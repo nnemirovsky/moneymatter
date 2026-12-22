@@ -54,7 +54,7 @@
         </div>
       </template>
 
-      <div :class="isCompactInline ? 'flex w-full min-w-0 items-center gap-2 text-left' : 'w-full text-left'">
+      <div :class="isCompactInline ? 'flex w-full min-w-0 items-center gap-2 text-left' : 'w-full min-w-0 text-left'">
         <template v-if="isLoadingGroupedTransfer">
           <!-- Loading skeleton: known leg renders on its side (source left, dest
                right); the still-loading opposite leg is a placeholder. -->
@@ -202,8 +202,8 @@
           </div>
         </template>
         <template v-else>
-          <div :class="['flex items-center gap-2', compact && 'shrink-0']">
-            <span class="text-sm tracking-wider whitespace-nowrap">
+          <div :class="['flex max-w-full min-w-0 items-center gap-2', compact && 'shrink-0']">
+            <span class="truncate text-sm tracking-wider" :title="category?.name">
               {{ category ? category.name : t('common.ui.other') }}
             </span>
             <ResponsiveTooltip v-if="aiMatchReason" content-class-name="max-w-64" :delay-duration="100">
@@ -302,12 +302,13 @@
       v-if="shouldShowGroupedTransfer && compact"
       class="flex items-center justify-end gap-2 self-end @lg/tx-record:self-center"
     >
-      <div
-        v-if="!hideDate"
-        :class="cn('text-muted-foreground hidden text-xs whitespace-nowrap @lg/tx-record:block', columnsDateClass)"
-      >
-        {{ formattedRowDate }}
-      </div>
+      <TransactionDateTooltip v-if="!hideDate" v-bind="dateTooltipProps">
+        <div
+          :class="cn('text-muted-foreground hidden text-xs whitespace-nowrap @lg/tx-record:block', columnsDateClass)"
+        >
+          {{ formattedRowDate }}
+        </div>
+      </TransactionDateTooltip>
       <div class="hidden items-center gap-1.5 text-sm whitespace-nowrap @lg/tx-record:flex">
         <span class="text-amount text-muted-foreground"
           ><CurrencyAmount v-if="transferSourceLeg" :amount="-transferSourceLeg.amount" :owner="transferSourceLeg"
@@ -322,17 +323,18 @@
       </div>
     </div>
     <div v-else-if="shouldShowGroupedTransfer || isLoadingGroupedTransfer" class="flex items-start pt-0.5">
-      <div
-        v-if="!hideDate"
-        :class="cn('text-muted-foreground text-right text-xs whitespace-nowrap tabular-nums', columnsDateClass)"
-      >
-        {{ formattedRowDate }}
-      </div>
+      <TransactionDateTooltip v-if="!hideDate" v-bind="dateTooltipProps">
+        <div :class="cn('text-muted-foreground text-right text-xs whitespace-nowrap tabular-nums', columnsDateClass)">
+          {{ formattedRowDate }}
+        </div>
+      </TransactionDateTooltip>
     </div>
     <div v-else-if="compact" class="flex items-baseline justify-end gap-2">
-      <div v-if="!hideDate" :class="cn('text-muted-foreground text-xs whitespace-nowrap', columnsDateClass)">
-        {{ formattedRowDate }}
-      </div>
+      <TransactionDateTooltip v-if="!hideDate" v-bind="dateTooltipProps">
+        <div :class="cn('text-muted-foreground text-xs whitespace-nowrap', columnsDateClass)">
+          {{ formattedRowDate }}
+        </div>
+      </TransactionDateTooltip>
       <div :class="['text-amount text-right text-sm whitespace-nowrap', amountColorClass]">
         <CurrencyAmount :amount="signedRowAmount" :owner="tx" />
       </div>
@@ -344,9 +346,11 @@
       <div v-if="formattedPaymentShare" class="text-muted-foreground text-amount text-right text-xs">
         ≈ {{ formattedPaymentShare }}
       </div>
-      <div v-if="!hideDate" :class="cn('text-muted-foreground text-right text-xs', columnsDateClass)">
-        {{ formattedRowDate }}
-      </div>
+      <TransactionDateTooltip v-if="!hideDate" v-bind="dateTooltipProps">
+        <div :class="cn('text-muted-foreground text-right text-xs', columnsDateClass)">
+          {{ formattedRowDate }}
+        </div>
+      </TransactionDateTooltip>
     </div>
   </div>
 </template>
@@ -360,6 +364,7 @@ import DeletedBadge from '@/components/common/deleted-badge.vue';
 import CurrencyAmount from '@/components/common/currency-amount.vue';
 import LinkifiedText from '@/components/common/linkified-text.vue';
 import ResponsiveTooltip from '@/components/common/responsive-tooltip.vue';
+import TransactionDateTooltip from '@/components/transactions-list/transaction-date-tooltip.vue';
 import { Checkbox } from '@/components/lib/ui/checkbox';
 import { cn } from '@/lib/utils';
 import { isHttpUrl } from '@/common/utils/external-url';
@@ -596,6 +601,14 @@ const transferToLabel = computed(() => {
   }
   return accountTo.value?.name ?? t('common.transactions.record.hiddenAccount');
 });
+
+const dateTooltipProps = computed(() => ({
+  time: props.tx.time,
+  timeZone: props.tx.timeZone,
+  utcOffsetMinutes: props.tx.utcOffsetMinutes,
+  // A valuation belongs to its day; its time is a placeholder.
+  disabled: !!props.tx.valueDate,
+}));
 
 const formattedRowDate = computed(() =>
   format(getTransactionRowDate({ transaction: transaction.value }), props.hideYear ? 'd MMM' : 'd MMM y'),

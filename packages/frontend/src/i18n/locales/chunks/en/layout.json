@@ -29,7 +29,8 @@
     },
     "venture": "Venture",
     "budget": "Budget",
-    "chat": "AI chat"
+    "chat": "AI chat",
+    "chatBadge": "{count} new or waiting in AI chat | {count} new or waiting in AI chat"
   },
   "sidebar": {
     "collapse": "Collapse sidebar",
@@ -89,7 +90,8 @@
       "connectBank": "Connect bank",
       "syncingAccounts": "Syncing {count} account | Syncing {count} accounts",
       "stuck": "Sync stuck",
-      "failed": "Sync failed, some accounts need attention"
+      "failed": "Sync failed, some accounts need attention",
+      "applePayWaiting": "Payments are waiting for you"
     },
     "categorization": {
       "title": "AI categorization",
@@ -180,6 +182,13 @@
       "weeksAgo": "{count} week ago | {count} weeks ago",
       "monthsAgo": "{count} month ago | {count} months ago",
       "yearsAgo": "{count} year ago | {count} years ago"
+    },
+    "applePay": {
+      "title": "iOS Automation",
+      "lastPayment": "Last payment {time}",
+      "noPayments": "No payments yet",
+      "waiting": "{count} waiting",
+      "open": "Open"
     }
   },
   "banners": {

@@ -21,6 +21,7 @@ const mountComponent = (props: {
   calendarOptions?: { minDate?: Date; maxDate?: Date };
   hideInputTime?: boolean;
   clearable?: boolean;
+  timeZone?: string;
 }) =>
   mount(DateField, {
     props,
@@ -97,12 +98,13 @@ describe('DateField component', () => {
   });
 
   it('emits dates from year 1900 onward typed into the input', async () => {
-    const wrapper = mountComponent({ modelValue: new Date('2026-08-22T10:00:00') });
+    // UTC, because a zone's 1900 offset can carry seconds the zoned conversion rounds to minutes.
+    const wrapper = mountComponent({ modelValue: new Date('2026-08-22T10:00:00'), timeZone: 'UTC' });
 
     const input = wrapper.find('input[type="datetime-local"]');
     await input.setValue('1900-01-01 10:00');
 
-    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([new Date('1900-01-01 10:00')]);
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([new Date('1900-01-01T10:00:00.000Z')]);
   });
 
   it('reverts a pre-1900 date to the last valid value on blur', async () => {
@@ -181,6 +183,27 @@ describe('DateField component', () => {
       await wrapper.find('input[type="date"]').setValue('2026-03-01');
 
       expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([new Date(2026, 2, 1)]);
+    });
+  });
+
+  describe('in a zone other than the browser', () => {
+    const INSTANT = new Date('2026-10-21T12:00:00.000Z');
+
+    it('shows the wall clock of the zone', () => {
+      const wrapper = mountComponent({ modelValue: INSTANT, timeZone: 'Asia/Tbilisi' });
+      expect((wrapper.find('input').element as HTMLInputElement).value).toBe('2026-10-21T16:00');
+    });
+
+    it('emits the instant for the wall clock typed in the zone', async () => {
+      const wrapper = mountComponent({ modelValue: INSTANT, timeZone: 'Asia/Tbilisi' });
+      await wrapper.find('input').setValue('2026-10-21T18:30');
+      expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([new Date('2026-10-21T14:30:00.000Z')]);
+    });
+
+    it('keeps the zone-local time when only the date is typed into a time-hidden input', async () => {
+      const wrapper = mountComponent({ modelValue: INSTANT, timeZone: 'Asia/Tbilisi', hideInputTime: true });
+      await wrapper.find('input[type="date"]').setValue('2026-10-20');
+      expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([new Date('2026-10-20T12:00:00.000Z')]);
     });
   });
 });

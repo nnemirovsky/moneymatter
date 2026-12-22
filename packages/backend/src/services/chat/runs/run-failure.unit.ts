@@ -1,5 +1,6 @@
 import { AI_PROVIDER } from '@bt/shared/types';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { mapCliFailure } from '@services/ai/cli/cli-errors';
 import { APICallError } from 'ai';
 
 jest.mock('@services/ai/connection-failure', () => ({
@@ -15,9 +16,11 @@ import {
   markEndpointUnreachable,
 } from '@services/ai/connection-failure';
 
-import { describeRunFailure } from './run-failure';
+import { ChatRunFailureError, describeRunFailure } from './run-failure';
 
 const aiClient = { provider: AI_PROVIDER.custom, modelId: 'custom/llama3.2', usingUserKey: true } as never;
+
+const cliClient = { provider: AI_PROVIDER.claudeCode, modelId: 'claude-code/sonnet', usingUserKey: true } as never;
 
 const connectionRefused = new APICallError({
   message: 'Cannot connect',
@@ -41,6 +44,30 @@ describe('describeRunFailure', () => {
 
     expect(failure).toEqual({ code: 'endpointDown', messageKey: 'chat.errors.endpointDown' });
     expect(markEndpointUnreachable).toHaveBeenCalledTimes(flagged);
+  });
+
+  it('stores the code and key a runner named itself, and flags no connection', async () => {
+    const failure = await describeRunFailure({
+      error: new ChatRunFailureError({ code: 'cliBusy', messageKey: 'chat.cliBusy' }),
+      userId: 1,
+      aiClient: cliClient,
+    });
+
+    expect(failure).toEqual({ code: 'cliBusy', messageKey: 'chat.cliBusy' });
+    expect(markConnectionRejected).not.toHaveBeenCalled();
+  });
+
+  it('names an exhausted subscription and leaves the connection alone', async () => {
+    const error = mapCliFailure({
+      provider: AI_PROVIDER.codex,
+      text: 'Your workspace is out of credits. Ask your workspace owner to refill in order to continue.',
+      exitCode: 1,
+    });
+
+    const failure = await describeRunFailure({ error, userId: 1, aiClient: cliClient });
+
+    expect(failure).toEqual({ code: 'quotaExhausted', messageKey: 'chat.errors.quotaExhausted' });
+    expect(markConnectionRejected).not.toHaveBeenCalled();
   });
 
   it('classifies an unrecognised error as unknown and leaves the connection unflagged', async () => {

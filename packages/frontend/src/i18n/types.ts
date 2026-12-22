@@ -65,6 +65,7 @@ const I18N_CHUNKS = [
   'settings/notifications',
   'settings/admin',
   'settings/ai-integrations',
+  'settings/integrations',
   'settings/plan-billing',
   // Auth pages (OAuth)
   'auth/oauth-authorize',

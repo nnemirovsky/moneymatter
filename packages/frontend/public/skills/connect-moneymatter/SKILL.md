@@ -2,11 +2,11 @@
 
 MoneyMatter exposes a remote Model Context Protocol (MCP) server. Connecting an
 agent to this server gives the agent OAuth-secured access to the user's
-financial data: accounts, transactions (including planned
+financial data: accounts and account groups, transactions (including planned
 ones, refunds, transfers, splits and attachments), categories, tags, tag
 reminders, payees, trackers, budget plans, savings goals, recurring payments,
 transaction automations and templates, loans, vehicles, currencies and exchange rates,
-investment portfolios, holdings, investment
+notifications, app settings, investment portfolios, holdings, investment
 transactions, venture deals, and duplicate cleanup. Bank connections can
 be read and an account unlinked from its bank; sharing is read only; imports can be
 listed and undone. The agent can
@@ -54,14 +54,15 @@ user didn't grant its toolset; ask them to reconnect the app and tick it.
 | `subscriptions`    | `toolset:subscriptions`    | Recurring payments, their periods and candidates, planned transactions                                   |
 | `budget-plans`     | `toolset:budget-plans`     | Budget plans, their groups, lines and line goals, savings goals                                          |
 | `trackers`         | `toolset:trackers`         | Trackers, their lines and suggestions                                                                    |
-| `automations`      | `toolset:automations`      | Transaction automations, payee aliases, ignored payee names, tag reminders                               |
-| `review`           | `toolset:review`           | Refund and transfer matches, duplicate cleanup, stuck pending transactions                               |
-| `groups-templates` | `toolset:groups-templates` | Transaction groups and transaction templates                                                             |
+| `automations`      | `toolset:automations`      | Transaction automations, payee aliases, ignored payee names, tag reminders, iOS Automation inbox         |
+| `review`           | `toolset:review`           | Refund and transfer matches, duplicate suggestions and cleanup, stuck pending transactions               |
+| `groups-templates` | `toolset:groups-templates` | Account groups, transaction groups and transaction templates                                             |
 | `investments`      | `toolset:investments`      | Portfolios, holdings, securities, investment transactions, portfolio transfers                           |
 | `ventures`         | `toolset:ventures`         | Venture platforms, deals and events                                                                      |
 | `loans-vehicles`   | `toolset:loans-vehicles`   | Loans and vehicles                                                                                       |
 | `currencies`       | `toolset:currencies`       | User currencies and exchange rates                                                                       |
 | `imports`          | `toolset:imports`          | Import batches (list, undo), bank connections (status, unlink an account), sharing (read only)           |
+| `settings`         | `toolset:settings`         | Notifications, app settings and AI chat settings                                                         |
 
 The server card gives each tool's toolset in its `toolset` field.
 
@@ -176,6 +177,7 @@ Recurring payments, their periods and candidates, and planned transactions.
 | `unlink_recurring_payment_period_transaction` | Detach the transaction a period points at: the transaction is kept (even one the app created for the period) and the period keeps its paid status, but it no longer points at any payment, so a later revert deletes nothing (`finance:write`)                                                                                                   |
 | `unlink_transactions_from_recurring_payment`  | Unlink transactions from a recurring payment without deleting them (`finance:write`)                                                                                                                                                                                                                                                             |
 | `update_recurring_payment`                    | Update fields on an existing recurring payment (`finance:write`)                                                                                                                                                                                                                                                                                 |
+| `update_recurring_payment_period`             | Edit the note of a recurring payment period, in any status; notes is required and null clears the note (`finance:write`)                                                                                                                                                                                                                         |
 
 ### `budget-plans`
 
@@ -204,6 +206,7 @@ Budget plans with their groups, lines and line goals, and savings goals.
 | `restore_budget_plan`                | Bring a budget plan back from the trash (`finance:write`, Budget plan feature)                                                                                                                                   |
 | `set_budget_plan_accounts`           | Replace the set of accounts a budget plan counts activity from (`finance:write`, Budget plan feature)                                                                                                            |
 | `set_budget_plan_assignment`         | Assign money to a budget plan line in a period, or change its carry policy or auto-cover setting there (`finance:write`, Budget plan feature)                                                                    |
+| `set_budget_plan_layout`             | Reorder the groups of a budget plan and move lines between groups in one call (`finance:write`, Budget plan feature)                                                                                             |
 | `set_budget_plan_line_goal`          | Set the goal of a budget plan line: how much it should hold or receive and when (`finance:write`, Budget plan feature)                                                                                           |
 | `snooze_budget_plan_line_goal`       | Snooze the goal of a budget plan line for one period, so it asks for nothing from that period (`finance:write`, Budget plan feature)                                                                             |
 | `update_budget_plan_group`           | Rename a group of a budget plan (`finance:write`, Budget plan feature)                                                                                                                                           |
@@ -235,59 +238,73 @@ Spending trackers, their lines and suggestions.
 
 ### `automations`
 
-Transaction rules, payee aliases, ignored payee names and tag reminders.
+Transaction rules, payee aliases, ignored payee names, tag reminders and the iOS Automation inbox.
 
-| Tool                               | Purpose                                                                                                                                                                                                                      |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apply_payee_tags_to_transactions` | Add a payee's default tags (set with update_payee) to every transaction already linked to it, planned ones included (`finance:write`)                                                                                        |
-| `apply_transaction_automation`     | Run one saved automation rule on existing transactions, writing the rule's actions to them (`finance:write`)                                                                                                                 |
-| `create_payee_alias`               | Add an alias to a payee: another name that links future transactions to it (`finance:write`)                                                                                                                                 |
-| `create_tag_reminder`              | Create a reminder on a tag (`finance:write`)                                                                                                                                                                                 |
-| `create_transaction_automation`    | Create a transaction automation rule for matching transactions: categorize, tag, set a payee, edit the note, or exclude from stats (`finance:write`)                                                                         |
-| `delete_payee_alias`               | Delete one alias of a payee (`finance:delete`)                                                                                                                                                                               |
-| `delete_tag_reminder`              | Permanently delete a tag reminder (`finance:delete`)                                                                                                                                                                         |
-| `delete_transaction_automation`    | Permanently delete a transaction automation rule (`finance:delete`)                                                                                                                                                          |
-| `get_ignored_payee_names`          | List the names on the ignored list, newest first                                                                                                                                                                             |
-| `get_tag_reminders`                | List tag reminders: rules that notify the user about the transactions of a tag, either when the tag total in a period passes an amount (amount_threshold) or when the tag has no transaction in the period (existence_check) |
-| `get_transaction_automations`      | List the transaction automation rules (rules engine) of the user, ordered by evaluation order                                                                                                                                |
-| `ignore_payee_name`                | Add a name to the ignored list, so it is never turned into a payee automatically when transactions are imported or synced (`finance:write` + `finance:delete` with force)                                                    |
-| `preview_transaction_automation`   | Dry-run a set of automation conditions against up to the last 1000 eligible existing transactions and return { matchedCount, scannedCount, matches } where matches is capped at 5 sample transactions                        |
-| `reorder_transaction_automations`  | Reorder the transaction automation rules of the user (`finance:write`)                                                                                                                                                       |
-| `unignore_payee_name`              | Remove a name from the ignored list, so imports and syncs may turn it into a payee again (`finance:write`)                                                                                                                   |
-| `update_tag_reminder`              | Update a tag reminder (`finance:write`)                                                                                                                                                                                      |
-| `update_transaction_automation`    | Update a transaction automation rule (`finance:write`)                                                                                                                                                                       |
+| Tool                               | Purpose                                                                                                                                                                                                                                             |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apply_payee_tags_to_transactions` | Add a payee's default tags (set with update_payee) to every transaction already linked to it, planned ones included (`finance:write`)                                                                                                               |
+| `apply_transaction_automation`     | Run one saved automation rule on existing transactions, writing the rule's actions to them (`finance:write`)                                                                                                                                        |
+| `confirm_ingest_payment`           | Confirm a payment iOS Automation logged, optionally correcting its account (moves it), amount, payee, category or note (`finance:write`)                                                                                                            |
+| `create_payee_alias`               | Add an alias to a payee: another name that links future transactions to it (`finance:write`)                                                                                                                                                        |
+| `create_tag_reminder`              | Create a reminder on a tag (`finance:write`)                                                                                                                                                                                                        |
+| `create_transaction_automation`    | Create a transaction automation rule for matching transactions: categorize, tag, set a payee, edit the note, or exclude from stats (`finance:write`)                                                                                                |
+| `delete_payee_alias`               | Delete one alias of a payee (`finance:delete`)                                                                                                                                                                                                      |
+| `delete_tag_reminder`              | Permanently delete a tag reminder (`finance:delete`)                                                                                                                                                                                                |
+| `delete_transaction_automation`    | Permanently delete a transaction automation rule (`finance:delete`)                                                                                                                                                                                 |
+| `get_ignored_payee_names`          | List the names on the ignored list, newest first                                                                                                                                                                                                    |
+| `get_tag_reminders`                | List tag reminders: rules that notify the user about the transactions of a tag, either when the tag total in a period passes an amount (amount_threshold) or when the tag has no transaction in the period (existence_check)                        |
+| `get_transaction_automations`      | List the transaction automation rules (rules engine) of the user, ordered by evaluation order                                                                                                                                                       |
+| `get_waiting_ingest_requests`      | List the notifications iOS Automation parked in the Automation inbox, newest first: requestId, reason, time, direction (debit: money left, credit: arrived), amount, currencyCode, merchant, card, and exchange for one side of a currency exchange |
+| `ignore_payee_name`                | Add a name to the ignored list, so it is never turned into a payee automatically when transactions are imported or synced (`finance:write` + `finance:delete` with force)                                                                           |
+| `log_ingest_request`               | Log a payment iOS Automation parked (unknown account, possible own transfer, doubtful reading) (`finance:write`)                                                                                                                                    |
+| `preview_transaction_automation`   | Dry-run a set of automation conditions against up to the last 1000 eligible existing transactions and return { matchedCount, scannedCount, matches } where matches is capped at 5 sample transactions                                               |
+| `reorder_transaction_automations`  | Reorder the transaction automation rules of the user (`finance:write`)                                                                                                                                                                              |
+| `set_notification_source`          | Approve an iOS Automation notification source for payments, mute it, or make it a context source (its notifications add the store to a payment, never create one), and set its default account (`finance:write`)                                    |
+| `set_payees_categorization_mode`   | Set the categorization mode of EVERY payee the user has to the same value, replacing the mode each one has now; there is no way to pick payees (`finance:write`)                                                                                    |
+| `unignore_payee_name`              | Remove a name from the ignored list, so imports and syncs may turn it into a payee again (`finance:write`)                                                                                                                                          |
+| `update_tag_reminder`              | Update a tag reminder (`finance:write`)                                                                                                                                                                                                             |
+| `update_transaction_automation`    | Update a transaction automation rule (`finance:write`)                                                                                                                                                                                              |
 
 ### `review`
 
-Refund and transfer matches, duplicate cleanup and stuck pending transactions.
+Refund and transfer matches, duplicate suggestions and cleanup, and stuck pending transactions.
 
 | Tool                              | Purpose                                                                                                                                                                                                                                                                                                                                                      |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dismiss_duplicate_suggestion`    | Mark a suggested pair as not duplicates, so neither list_duplicate_suggestions nor a later scan offers it again (`finance:write`)                                                                                                                                                                                                                            |
 | `dismiss_transfer_suggestion`     | Tell MoneyMatter that a suggested expense/income pair is not a transfer, so list_transfer_suggestions stops offering that pair (`finance:write`)                                                                                                                                                                                                             |
 | `get_reconciliation_history`      | List the duplicate cleanups that removed transactions, newest first                                                                                                                                                                                                                                                                                          |
 | `get_refund_recommendations`      | Suggest transactions that a refund could be linked to: up to 5 of the opposite type (income for an expense, expense for an income) within 6 months of its date (of today for a transaction that is not saved yet) and 50 of its amount in the base currency, closest in time first, leaving out transfers, planned rows and rows that already act as refunds |
 | `get_transfer_recommendations`    | Suggest the other leg of a transfer: up to 7 transactions of the opposite type (income for an expense, expense for an income) on other accounts, within 10% of the amount in the base currency and 14 days of the date, leaving out transfers, refunds, planned rows and split parents; same currency and closer amount and date rank first                  |
 | `keep_pending_as_booked`          | Confirm that bank-synced pending transactions are real and booked, so they stop showing as stuck (`finance:write`)                                                                                                                                                                                                                                           |
+| `list_duplicate_suggestions`      | List open duplicate suggestions: pairs on one account the AI thinks are one payment                                                                                                                                                                                                                                                                          |
 | `list_stuck_pending_transactions` | List bank-synced transactions that have been pending for more than 7 days, so the bank probably booked them under a different row                                                                                                                                                                                                                            |
 | `list_transfer_suggestions`       | Scan a period for expenses that look like one leg of a transfer between the caller's accounts                                                                                                                                                                                                                                                                |
-| `merge_duplicate_transactions`    | Merge duplicate transactions of one account into a survivor: the other rows are removed and their tracker, group and recurring payment links move to the survivor, which keeps its own data (`finance:write`)                                                                                                                                                |
-| `remove_duplicate_transactions`   | Remove duplicate transactions from the books: they disappear from lists, trackers and reports, and the account balance is left as it is (`finance:delete`)                                                                                                                                                                                                   |
+| `merge_duplicate_transactions`    | Merge duplicate transactions of one account into a survivor: the other rows are removed and their tracker, group and recurring payment links move to the survivor, which keeps its own data except a note, category, payment type or payee that only a removed row has (`finance:write`)                                                                     |
+| `remove_duplicate_transactions`   | Remove duplicate transactions from the books: they disappear from lists, trackers and reports, and a bank-connected balance stays as the bank reports it, while on a manual account the amounts leave the balance (`finance:delete`)                                                                                                                         |
 | `restore_removed_transactions`    | Bring back transactions that remove_duplicate_transactions or merge_duplicate_transactions took out of the books (`finance:write`)                                                                                                                                                                                                                           |
 
 ### `groups-templates`
 
-Transaction groups and transaction templates.
+Account groups, transaction groups and transaction templates.
 
 | Tool                             | Purpose                                                                                                                                                                                                            |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `add_account_to_group`           | Put an account into an account group (`finance:write`)                                                                                                                                                             |
 | `add_transactions_to_group`      | Add one or more transactions to an existing transaction group (`finance:write`)                                                                                                                                    |
+| `create_account_group`           | Create an account group (a folder for accounts) (`finance:write`)                                                                                                                                                  |
 | `create_transaction_group`       | Create a new transaction group that bundles related transactions together (e.g. a split bill) (`finance:write`)                                                                                                    |
 | `create_transaction_template`    | Create a transaction template: a named preset to fill new transactions from (`finance:write`)                                                                                                                      |
+| `delete_account_group`           | Delete an account group (`finance:delete`)                                                                                                                                                                         |
 | `delete_transaction_group`       | Permanently delete a transaction group (`finance:delete`)                                                                                                                                                          |
 | `delete_transaction_template`    | Permanently delete a transaction template (`finance:delete`)                                                                                                                                                       |
+| `get_account_groups`             | List the user's account groups (folders for organizing accounts)                                                                                                                                                   |
 | `get_transaction_groups`         | List all transaction groups for the user                                                                                                                                                                           |
 | `get_transaction_templates`      | List the transaction templates: named presets the user fills a new transaction from (type, and optionally an account, a pinned amount, a category, a payee, a payment type, a note, an original currency and tags) |
+| `move_account_group`             | Move an account group under another group, or to the top level with newParentGroupId null (`finance:write`)                                                                                                        |
+| `remove_accounts_from_group`     | Take accounts out of an account group (`finance:write`)                                                                                                                                                            |
 | `remove_transactions_from_group` | Remove transactions from a group (`finance:write`)                                                                                                                                                                 |
+| `update_account_group`           | Update an account group: name, parentGroupId (a group id to nest it under that group, null for the top level) and logo (`finance:write`)                                                                           |
 | `update_transaction_group`       | Update the name or note of an existing transaction group (`finance:write`)                                                                                                                                         |
 | `update_transaction_template`    | Update a transaction template (`finance:write`)                                                                                                                                                                    |
 
@@ -378,24 +395,26 @@ Loans with their payments and notes, and vehicles.
 
 Your currencies and exchange rates.
 
-| Tool                        | Purpose                                                                                                                                                                                                                                             |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `add_user_currencies`       | Add currencies to the ones the user holds, so accounts and transactions can use them (`finance:write`)                                                                                                                                              |
-| `create_custom_currency`    | Define a custom currency for the user (points, crypto tokens, a local unit) (`finance:write`, Custom currencies feature)                                                                                                                            |
-| `delete_custom_currency`    | Permanently delete one of the user's custom currencies together with the user's own exchange rates for it (`finance:delete`)                                                                                                                        |
-| `delete_exchange_rates`     | Remove the user's own exchange rates for currency pairs: an ISO pair falls back to the market rate, a custom currency to its other stored rates (`finance:delete`)                                                                                  |
-| `delete_user_currency`      | Stop holding a currency (`finance:delete`)                                                                                                                                                                                                          |
-| `get_currency_rate_history` | List the stored rates of one of the user's custom currencies, latest first: quote currency, rate, effective date, source (initial, manual, coingecko, http), when it was written, and which row is in force now                                     |
-| `get_exchange_rate`         | Read an exchange rate for a day                                                                                                                                                                                                                     |
-| `get_user_currencies`       | Get the currencies the user holds: baseCurrency (the reporting currency, null before one is set), currencies (every held currency with its settings: liveRateUpdate and exchangeRate) and exchangeRates (today's rate of each currency to the base) |
-| `list_custom_currencies`    | List the user's custom currencies (their own units such as points or crypto tokens, not ISO codes)                                                                                                                                                  |
-| `list_supported_currencies` | List every ISO 4217 currency the app supports, with its code, name and decimals                                                                                                                                                                     |
-| `search_coingecko_coins`    | Search CoinGecko coins by name or symbol, ranked by market cap                                                                                                                                                                                      |
-| `set_currency_rate_source`  | Set how one of the user's custom currencies gets its rates (`finance:write`)                                                                                                                                                                        |
-| `set_exchange_rates`        | Set the user's own exchange rates for currency pairs (`finance:write`)                                                                                                                                                                              |
-| `test_currency_rate_source` | Try an HTTP rate source for one day without saving anything: the server fetches the filled URL and reads the price at jsonPath (`finance:write`)                                                                                                    |
-| `update_custom_currency`    | Update one of the user's custom currencies (`finance:write`)                                                                                                                                                                                        |
-| `update_user_currency`      | Change how one held currency is valued: exchangeRate (the flat rate to the base currency) and liveRateUpdate (true follows the market rate, false keeps the manual one) (`finance:write`)                                                           |
+| Tool                              | Purpose                                                                                                                                                                                                                                             |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `add_user_currencies`             | Add currencies to the ones the user holds, so accounts and transactions can use them (`finance:write`)                                                                                                                                              |
+| `change_base_currency`            | Set the base (reporting) currency (`finance:write`)                                                                                                                                                                                                 |
+| `create_custom_currency`          | Define a custom currency for the user (points, crypto tokens, a local unit) (`finance:write`, Custom currencies feature)                                                                                                                            |
+| `delete_custom_currency`          | Permanently delete one of the user's custom currencies together with the user's own exchange rates for it (`finance:delete`)                                                                                                                        |
+| `delete_exchange_rates`           | Remove the user's own exchange rates for currency pairs: an ISO pair falls back to the market rate, a custom currency to its other stored rates (`finance:delete`)                                                                                  |
+| `delete_user_currency`            | Stop holding a currency (`finance:delete`)                                                                                                                                                                                                          |
+| `get_base_currency_change_status` | Get the state of the base-currency change started by change_base_currency: idle (none ran or it aged out), queued, running (with its current step), completed (with the counts of what was recalculated) or failed (with the reason)                |
+| `get_currency_rate_history`       | List the stored rates of one of the user's custom currencies, latest first: quote currency, rate, effective date, source (initial, manual, coingecko, http), when it was written, and which row is in force now                                     |
+| `get_exchange_rate`               | Read an exchange rate for a day                                                                                                                                                                                                                     |
+| `get_user_currencies`             | Get the currencies the user holds: baseCurrency (the reporting currency, null before one is set), currencies (every held currency with its settings: liveRateUpdate and exchangeRate) and exchangeRates (today's rate of each currency to the base) |
+| `list_custom_currencies`          | List the user's custom currencies (their own units such as points or crypto tokens, not ISO codes)                                                                                                                                                  |
+| `list_supported_currencies`       | List every ISO 4217 currency the app supports, with its code, name and decimals                                                                                                                                                                     |
+| `search_coingecko_coins`          | Search CoinGecko coins by name or symbol, ranked by market cap                                                                                                                                                                                      |
+| `set_currency_rate_source`        | Set how one of the user's custom currencies gets its rates (`finance:write`)                                                                                                                                                                        |
+| `set_exchange_rates`              | Set the user's own exchange rates for currency pairs (`finance:write`)                                                                                                                                                                              |
+| `test_currency_rate_source`       | Try an HTTP rate source for one day without saving anything: the server fetches the filled URL and reads the price at jsonPath (`finance:write`)                                                                                                    |
+| `update_custom_currency`          | Update one of the user's custom currencies (`finance:write`)                                                                                                                                                                                        |
+| `update_user_currency`            | Change how one held currency is valued: exchangeRate (the flat rate to the base currency) and liveRateUpdate (true follows the market rate, false keeps the manual one) (`finance:write`)                                                           |
 
 ### `imports`
 
@@ -413,6 +432,19 @@ Import batches (list, undo) and bank connections (status, unlink an account); sh
 | `list_shared_with_me`                 | List the accounts, households and trackers other people shared with the signed-in user                                                                                                                                                                                                                                               |
 | `unlink_account_from_bank_connection` | Disconnect a bank-connected account from its bank (`finance:write`)                                                                                                                                                                                                                                                                  |
 
+### `settings`
+
+Notifications, app settings and AI chat settings.
+
+| Tool                      | Purpose                                                                                                                                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dismiss_notification`    | Dismiss a notification: it leaves the default list of get_notifications and stops counting as unread (`finance:write`)                                                                             |
+| `get_notifications`       | List the user's in-app notifications, newest first (budget alerts, reminders, bank sync messages, release notes), dismissed ones only by status                                                    |
+| `get_user_settings`       | Read the user's app settings: language, time zone and clock, notification preferences, dashboard, sidebar and table layout, saved views, import and bank sync options, and the FIRE planner inputs |
+| `mark_notifications_read` | Mark notifications read: one by notificationId, returning { success } (false for an unknown id), else all unread, returning { updated } with the count (`finance:write`)                           |
+| `update_chat_settings`    | Change the AI chat settings (`finance:write`)                                                                                                                                                      |
+| `update_user_settings`    | Change the user's app settings (`finance:write`)                                                                                                                                                   |
+
 <!-- END GENERATED TOOL TABLES -->
 
 Call `get_user_profile` **first** — it reveals the user's base currency, which
@@ -426,6 +458,23 @@ multi-currency data.
   Use them for cross-account totals when accounts have different currencies.
 - Transaction types: `income`, `expense`, `transfer`. Transfers are **not**
   income or expense — exclude them from spend/earn aggregations.
+- A transaction records an instant plus, when known, the time zone it happened in.
+  Tools that take a transaction time (`create_transaction`, `update_transaction`,
+  `adjust_account_balance`, `confirm_planned_transaction`,
+  `pay_recurring_payment_period`) accept the user's local wall time without an offset
+  (`2026-10-21T16:00`), read in the user's time zone, or in `timeZone` (an IANA name
+  such as `Asia/Tbilisi`) when it happened elsewhere. An ISO time with `Z` or an offset
+  is an exact instant, and a date alone means local noon. Do not convert to UTC
+  yourself. Date ranges (`search_transactions`, filters, trackers) take the same shapes:
+  a date covers that whole day in the user's time zone. `update_transaction` keeps the
+  recorded zone unless `timeZone` is passed (`null` clears it), and
+  `bulk_update_transactions` takes `timeZone` to set or clear it on many rows.
+- Every transaction carries its payee (`payeeId` and `payee { id, name }`).
+  Resolve a merchant name with `get_payees`, then filter with `payeeIds`.
+- Planned transactions are upcoming, unconfirmed and dated in the future, so
+  `search_transactions` hides them until `endDate` is set past them. List them
+  with `isPlanned: true`; `confirm_planned_transaction` turns one into a real
+  transaction once the money has moved.
 - The two legs of a linked transfer share a `transferId`; `get_transactions_by_id` with that
   `transferId` reads both. To find unlinked pairs, `list_transfer_suggestions` scans a
   period and `get_transfer_recommendations` suggests one transaction's other leg;
@@ -440,7 +489,14 @@ multi-currency data.
   them and `restore_removed_transactions` brings them back, but a restored row does not
   get back the tracker, group and recurring payment links it lost. Bank rows pending for over
   a week show up in `list_stuck_pending_transactions` with the booked row that likely
-  replaced each.
+  replaced each. `list_duplicate_suggestions` lists pairs the AI thinks record one payment
+  (an iOS Automation payment next to a bank row); nothing is merged until you call
+  `merge_duplicate_transactions`, and `dismiss_duplicate_suggestion` rejects a wrong pair
+  for good.
+- iOS Automation logs payments from Apple Pay taps and bank notifications. Ones it could
+  not log wait in the Automation inbox: read them with `get_waiting_ingest_requests` and
+  log one with `log_ingest_request`. `confirm_ingest_payment` confirms a logged payment,
+  and `set_notification_source` approves or mutes the app a notification came from.
 - Deleting a transaction is reversible for 30 days. `delete_transaction` and
   `bulk_delete_transactions` move rows to Trash, where the user restores them in the app
   (there is no restore tool); after 30 days they are deleted for good. Rows in a payment,
@@ -451,7 +507,8 @@ multi-currency data.
 - A recurring payment's `matchingRules` (`create_recurring_payment`, `update_recurring_payment`) link imported
   transactions to it automatically: `{ rules: [...] }`, every rule must pass. A rule is a note
   keyword list (`contains_any`), an amount range (`between`, optional `currencyCode` to match
-  other currencies within 5%), a transaction type, an account or a payee (`equals`). An update replaces
+  other currencies within 5%), a transaction type, an account or a payee (`equals`), or a distance
+  from the due date (`dueDate`, `within_days`). A keyword matches a whole word or phrase. An update replaces
   the whole list, `{ rules: [] }` turns matching off, and rules cannot be combined with
   `autoRecord`. `list_recurring_payment_match_suggestions` shows what a rule set would match.
 - A recurring payment period is one billing cycle. `get_recurring_payment_periods` lists them,
@@ -459,7 +516,8 @@ multi-currency data.
   `pay_recurring_payment_period` either links an existing transaction or books a new one.
   `revert_recurring_payment_period` undoes a payment and also deletes a transaction the app
   booked for it, so it needs `finance:delete` in that case; a transaction you linked
-  yourself is kept.
+  yourself is kept. A revert keeps the period's note and adds the note of the open period it
+  removes after it; edit or clear it with `update_recurring_payment_period` (`notes: null`).
 - File bytes never travel through MCP tool arguments. To attach a receipt, call
   `create_attachment_upload_url`, then POST each file as the raw request body to
   the returned `url` with the returned headers plus the file's URI-encoded name in
@@ -559,11 +617,13 @@ multi-currency data.
   A batch above 1000 rows answers with a `jobId`: the delete runs in the
   background and blocks writes until it ends, so follow it with
   `get_import_batch_delete_status`.
-- The base currency lock: while a base-currency change runs (the user starts
-  it in the app), the write tools fail with a "change in progress" error; reads keep working, except
+- The base currency lock: while a base-currency change runs (`change_base_currency`,
+  then `get_base_currency_change_status`), the write tools fail with a "change in progress" error; reads keep working, except
   `preview_transaction_automation` and `list_transfer_suggestions`, which are
-  refused too. A few writes that touch no amounts (attachments) are exempt. Wait for the change to finish, then retry. A read-only account (expired plan) can read;
-  every write is refused whatever scopes were granted.
+  refused too. A few writes that touch no amounts (attachments, notifications, settings) are exempt. Wait for the change to finish, then retry. A read-only account (expired plan) can read
+  and use only a few writes (`mark_notifications_read`, `dismiss_notification`,
+  `update_user_settings`, `update_chat_settings`, the first `change_base_currency`); every
+  other write is refused whatever scopes were granted.
 - Destructive calls are deliberately narrow. `bulk_delete_transactions` needs
   explicit `transactionIds` or at least one narrowing filter and refuses an
   empty filter (the REST API would trash everything); preview the count with
@@ -571,8 +631,7 @@ multi-currency data.
   (`ignore_payee_name` with `force`, `revert_recurring_payment_period` when the
   app booked the transaction) need `finance:write`, plus `finance:delete` on
   that path.
-- Bank connections, sharing writes, file imports and downloads, account groups,
-  notifications, app settings, changing the base currency, the app's AI
+- Bank connections, sharing writes, file imports and downloads, the app's AI
   settings, billing, and deleting or wiping the account have no tools; send the
   user to the app for those.
 

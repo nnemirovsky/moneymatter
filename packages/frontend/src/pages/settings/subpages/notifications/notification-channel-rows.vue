@@ -78,7 +78,13 @@ const channelsOn = computed(() =>
     browserAvailable: isWebPushEnabled.value && !hasNoPushDevice.value,
   }),
 );
-const channels = computed(() => ALL_CHANNELS.filter((channel) => channel !== 'browser' || isWebPushEnabled.value));
+// The assistant sends no email at all, so its email channel is left out instead of showing as always on.
+const channels = computed(() =>
+  ALL_CHANNELS.filter((channel) => {
+    if (channel === 'browser') return isWebPushEnabled.value;
+    return channel !== 'email' || props.category !== 'assistant';
+  }),
+);
 // A category with no channel of its own (app updates are in-app only) is just its switch.
 const hasChannelSettings = ALL_CHANNELS.some((channel) => channel in NOTIFICATION_PREFERENCE_DEFAULTS[props.category]);
 // Always on: a channel the category has no setting for (the invitation email is the invitation itself),

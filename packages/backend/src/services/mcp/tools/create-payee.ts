@@ -1,3 +1,4 @@
+import { recordId } from '@common/lib/zod/custom-types';
 import { updatePayeeBodyShape } from '@controllers/payees/shared-schemas';
 import { createPayee } from '@services/payees';
 import { z } from 'zod';
@@ -13,8 +14,7 @@ export const createPayeeTool = defineTool({
     'Create a Payee (merchant/counterparty) for the user. Use when the user wants to register a new merchant before linking transactions. Can also set the categorization mode, the default tags and the default location. Returns the created Payee.',
   input: {
     name: z.string().describe('Display name for the Payee, max 200 chars.'),
-    defaultCategoryId: z
-      .string()
+    defaultCategoryId: recordId()
       .optional()
       .describe('Optional category id automatically applied to future transactions linked to this Payee.'),
     categorizationMode: updatePayeeBodyShape.categorizationMode.describe(

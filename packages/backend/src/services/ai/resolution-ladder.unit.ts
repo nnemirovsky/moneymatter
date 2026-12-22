@@ -1,9 +1,10 @@
-import { AIFeatureConfig, AI_FEATURE } from '@bt/shared/types';
+import { AIFeatureConfig, AI_FEATURE, AI_PROVIDER } from '@bt/shared/types';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import {
   FALLBACK_SERVER_MODELS,
   PRIMARY_SERVER_MODEL,
+  getServerModel,
   pickResolutionStep,
   suspendPrimaryServerKey,
   type LadderConnection,
@@ -15,7 +16,7 @@ const SERVER_KEY_ENV_VARS = ['GEMINI_API_KEY', 'ANTHROPIC_API_KEY'] as const;
 
 // Its default model is a Google one, so GEMINI_API_KEY is what backs the server arm here.
 const FEATURE = AI_FEATURE.categorization;
-const SERVER_MODEL = FALLBACK_SERVER_MODELS[FEATURE];
+const SERVER_MODEL = FALLBACK_SERVER_MODELS[FEATURE]!;
 
 const FIRST: LadderConnection = { id: 'conn-1', status: 'valid' };
 const SECOND: LadderConnection = { id: 'conn-2', status: 'valid' };
@@ -85,6 +86,14 @@ describe('pickResolutionStep', () => {
         kind: 'configured',
         connection: SECOND,
         modelId: 'other-model',
+      });
+    });
+
+    it('carries the effort of the configured connection', () => {
+      expect(pick({ config: { ...PICK_SECOND, effort: 'high' }, connections: [FIRST, SECOND] })).toEqual({
+        kind: 'configured',
+        connection: SECOND,
+        effort: 'high',
       });
     });
 
@@ -214,5 +223,106 @@ describe('pickResolutionStep', () => {
       now.mockReturnValue(suspendedAt + 61 * 60 * 1000);
       expect(pick()).toEqual({ kind: 'server-default', model: PRIMARY_SERVER_MODEL });
     });
+  });
+});
+
+const pickChat = ({
+  config = null,
+  connections = [],
+}: { config?: AIFeatureConfig | null; connections?: LadderConnection[] } = {}) =>
+  pickResolutionStep({ feature: AI_FEATURE.chat, config, connections, serverKeysAllowed: true });
+
+describe('included server models', () => {
+  const envBeforeTest = new Map<string, string | undefined>();
+
+  beforeEach(() => {
+    for (const envVar of SERVER_KEY_ENV_VARS) {
+      envBeforeTest.set(envVar, process.env[envVar]);
+      delete process.env[envVar];
+    }
+  });
+
+  afterEach(() => {
+    for (const envVar of SERVER_KEY_ENV_VARS) {
+      const value = envBeforeTest.get(envVar);
+      if (value === undefined) delete process.env[envVar];
+      else process.env[envVar] = value;
+    }
+  });
+
+  it('cover every feature except chat, which needs a connection of its own', () => {
+    const covered = Object.values(AI_FEATURE).filter((feature) => FALLBACK_SERVER_MODELS[feature]);
+
+    expect(covered.toSorted()).toEqual(
+      Object.values(AI_FEATURE)
+        .filter((feature) => feature !== AI_FEATURE.chat)
+        .toSorted(),
+    );
+  });
+
+  it.each([AI_FEATURE.notificationParsing, AI_FEATURE.duplicateMatching])(
+    'runs %s on a cheap and fast model while the primary key is missing',
+    (feature) => {
+      process.env.GEMINI_API_KEY = 'server-key';
+
+      expect(getServerModel({ feature, serverKeysAllowed: true })).toEqual({
+        provider: AI_PROVIDER.google,
+        model: 'gemini-3.5-flash-lite',
+      });
+    },
+  );
+});
+
+describe('chat feature', () => {
+  const envBeforeTest = new Map<string, string | undefined>();
+
+  beforeEach(() => {
+    for (const envVar of SERVER_KEY_ENV_VARS) {
+      envBeforeTest.set(envVar, process.env[envVar]);
+      process.env[envVar] = 'server-key';
+    }
+  });
+
+  afterEach(() => {
+    for (const envVar of SERVER_KEY_ENV_VARS) {
+      const value = envBeforeTest.get(envVar);
+      if (value === undefined) delete process.env[envVar];
+      else process.env[envVar] = value;
+    }
+    delete FALLBACK_SERVER_MODELS[AI_FEATURE.chat];
+  });
+
+  it('has no included server model', () => {
+    expect(getServerModel({ feature: AI_FEATURE.chat, serverKeysAllowed: true })).toBeNull();
+    expect(pickChat()).toEqual({ kind: 'unserved' });
+    expect(pickChat({ config: { feature: AI_FEATURE.chat, connectionId: null } })).toEqual({
+      kind: 'unserved',
+    });
+  });
+
+  it('walks the user connections like other features', () => {
+    expect(pickChat({ connections: [FLAGGED_FIRST, SECOND] })).toEqual({
+      kind: 'default-connection',
+      connection: SECOND,
+    });
+    expect(
+      pickChat({ config: { feature: AI_FEATURE.chat, connectionId: SECOND.id }, connections: [FIRST, SECOND] }),
+    ).toEqual({ kind: 'configured', connection: SECOND });
+    expect(pickChat({ connections: [FLAGGED_FIRST] })).toEqual({
+      kind: 'all-connections-down',
+      connection: FLAGGED_FIRST,
+    });
+  });
+
+  it('offers the included model to a user the plan includes it for, once an entry exists', () => {
+    FALLBACK_SERVER_MODELS[AI_FEATURE.chat] = { provider: AI_PROVIDER.google, model: 'gemini-operator-chat' };
+
+    expect(getServerModel({ feature: AI_FEATURE.chat, serverKeysAllowed: true })).toEqual(PRIMARY_SERVER_MODEL);
+    expect(pickChat()).toEqual({ kind: 'server-default', model: PRIMARY_SERVER_MODEL });
+    expect(pickChat({ config: { feature: AI_FEATURE.chat, connectionId: null } })).toEqual({
+      kind: 'configured-server',
+      model: PRIMARY_SERVER_MODEL,
+    });
+    expect(getServerModel({ feature: AI_FEATURE.chat, serverKeysAllowed: false })).toBeNull();
   });
 });

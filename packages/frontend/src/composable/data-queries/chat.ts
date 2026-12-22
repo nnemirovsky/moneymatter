@@ -5,6 +5,7 @@ import {
   createChatThread,
   deleteChatThread,
   editChatProposal,
+  getChatBadgeTotal,
   getChatDefaultConnection,
   getChatThread,
   listChatAppliedCards,
@@ -19,7 +20,7 @@ import { cardsFromActionError, patchChatCardsInCache } from '@/composable/chat/c
 import { joinsLatestPage, mergeThreadPages } from '@/composable/chat/merge-thread-pages';
 import { useApplyInvalidation } from '@/composable/chat/use-apply-invalidation';
 import { SSE_EVENT_TYPES, useSSE } from '@/composable/use-sse';
-import type { ChatProposalCard } from '@bt/shared/types';
+import type { ChatApproveAllRequest, ChatApproveAllResponse, ChatProposalCard } from '@bt/shared/types';
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { type MaybeRefOrGetter, computed, onScopeDispose, ref, toValue, watch } from 'vue';
 
@@ -30,6 +31,7 @@ const THREAD_PAGE_SIZE = 100;
 const THREAD_LIST_PAGE_SIZE = 30;
 const APPLIED_PAGE_SIZE = 30;
 const THREAD_LIST_STALE_TIME_MS = 30 * 1000;
+const BADGE_REFETCH_INTERVAL_MS = 5 * 60 * 1000;
 
 const threadKey = ({ threadId }: { threadId: string | null }) => [...VUE_QUERY_CACHE_KEYS.chatThread, threadId];
 
@@ -173,7 +175,31 @@ export const useDeleteChatThread = () => {
   });
 };
 
-/** The retention days, and every thread's expiry they set. */
+/**
+ * The sum of every thread's badge, for the AI chat entry of the navigation. It sits under the thread list
+ * key, so whatever refreshes the list refreshes it; the SSE channel brings other tabs' changes and new
+ * replies, and the interval covers a channel that dropped.
+ */
+export const useChatBadgeTotal = () => {
+  const queryClient = useQueryClient();
+  const { on } = useSSE();
+
+  const query = useQuery({
+    queryKey: [...VUE_QUERY_CACHE_KEYS.chatThreads, 'badge'],
+    queryFn: getChatBadgeTotal,
+    staleTime: THREAD_LIST_STALE_TIME_MS,
+    refetchInterval: BADGE_REFETCH_INTERVAL_MS,
+  });
+
+  const stopListening = on(SSE_EVENT_TYPES.CHAT_THREAD_UPDATED, () => {
+    queryClient.invalidateQueries({ queryKey: [...VUE_QUERY_CACHE_KEYS.chatThreads, 'badge'] });
+  });
+  onScopeDispose(stopListening);
+
+  return computed(() => query.data.value?.total ?? 0);
+};
+
+/** The chat settings (history retention, resolved inbox items kept), and every thread's expiry they set. */
 export const useUpdateChatSettings = () =>
   useInvalidatingMutation({
     mutationFn: updateChatSettings,
@@ -231,6 +257,36 @@ export const useChatCardActions = () => {
     onError: onCardError,
   });
 
+  /**
+   * "Approve all" over several messages (the automation inbox): the server approves one message per
+   * call, so the calls go in order and the caches are refreshed once at the end. A call that fails ends
+   * the pass; what was applied before it still counts and is returned with the failure.
+   */
+  const approveAllMessages = useMutation({
+    mutationFn: async ({ groups }: { groups: Array<{ messageId: string; payload: ChatApproveAllRequest }> }) => {
+      const responses: ChatApproveAllResponse[] = [];
+      let failure: unknown = null;
+      for (const group of groups) {
+        try {
+          responses.push(await approveAllChatMessage(group));
+        } catch (error) {
+          failure = error;
+          break;
+        }
+      }
+      if (responses.length === 0 && failure !== null) throw failure;
+      return { responses, failure };
+    },
+    onSuccess: async ({ responses, failure }) => {
+      const cards = responses.flatMap((response) => response.cards);
+      showCards({ cards });
+      await invalidateForCards({ cards });
+      queryClient.invalidateQueries({ queryKey: VUE_QUERY_CACHE_KEYS.chatAppliedCards });
+      if (failure !== null) onCardError(failure);
+    },
+    onError: onCardError,
+  });
+
   const reject = useMutation({
     mutationFn: rejectChatProposal,
     onSuccess: ({ cards }) => showCards({ cards }),
@@ -250,10 +306,7 @@ export const useChatCardActions = () => {
   });
 
   /** A comment starts a run, like a message: follow it with `useChatRun().attach` using the answer. */
-  const comment = useMutation({
-    mutationFn: commentOnChatProposal,
-    onError: onCardError,
-  });
+  const comment = useMutation({ mutationFn: commentOnChatProposal, onError: onCardError });
 
-  return { approve, approveAll, reject, edit, refresh, comment };
+  return { approve, approveAll, approveAllMessages, reject, edit, refresh, comment };
 };

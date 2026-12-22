@@ -1,15 +1,13 @@
-import { CHAT_RETENTION_OPTIONS } from '@bt/shared/types';
 import { createController } from '@controllers/helpers/controller-factory';
-import { setChatRetention } from '@services/chat/threads/retention.service';
+import { chatSettingsUpdateSchema } from '@services/chat/threads/chat-settings-schema';
+import { updateChatSettings as applyChatSettings } from '@services/chat/threads/update-chat-settings.service';
 import { z } from 'zod';
 
-const schema = z.object({
-  body: z.object({
-    // `null` is "never"; a missing key is a malformed request, not a choice.
-    retentionDays: z.literal([...CHAT_RETENTION_OPTIONS]).nullable(),
-  }),
-});
+const schema = z.object({ body: chatSettingsUpdateSchema });
 
-export const updateChatSettings = createController(schema, async ({ user, body }) => ({
-  data: await setChatRetention({ userId: user.id, retentionDays: body.retentionDays }),
-}));
+/** `PUT /chat/settings`: the inbox is pruned to the new limits right away, not at the next sweep. */
+export const updateChatSettings = createController(schema, async ({ user, body }) => {
+  const settings = await applyChatSettings({ userId: user.id, update: body });
+
+  return { data: settings };
+});

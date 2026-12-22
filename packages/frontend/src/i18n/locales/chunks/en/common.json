@@ -169,6 +169,14 @@
         "name": "Tracker matching",
         "description": "Scans new transactions and suggests the ones that belong to a smart tracker."
       },
+      "notificationParsing": {
+        "name": "Payment notifications",
+        "description": "Reads bank notifications from your iPhone and logs the payments they describe."
+      },
+      "duplicateMatching": {
+        "name": "Duplicate matching",
+        "description": "Compares a new payment with similar transactions and suggests the ones that look like the same payment."
+      },
       "transferMatching": {
         "name": "Transfer matching",
         "description": "Checks transfer scan results and keeps the pairs that look like real transfers"
@@ -194,6 +202,7 @@
         "matchedByAi": "Matched by AI",
         "externalLinkTooltip": "Open external link",
         "locationTooltip": "Open location on the map",
+        "recordedIn": "Recorded in {zone}",
         "attachmentsTooltip": "Has attachments",
         "hiddenAccount": "Hidden account",
         "selectRow": "Select transaction",
@@ -396,6 +405,34 @@
     "share": {
       "sendFailedHint": "Open the sharing panel to resend."
     },
+    "types": {
+      "chatReplyReady": {
+        "title": "Your reply is ready",
+        "titleFailed": "The assistant could not finish",
+        "messageFallback": "Open the chat to read it."
+      },
+      "chatCardsWaiting": {
+        "title": "{count} card waits for your OK | {count} cards wait for your OK",
+        "messageFallback": "Open the chat to review them."
+      },
+      "automationInbox": {
+        "title": "Automation inbox",
+        "message": "{count} new item to review | {count} new items to review"
+      },
+      "ingestAttention": {
+        "title": "A payment needs attention",
+        "reasons": {
+          "unknownCard": "A card payment came from a card that is not linked to an account.",
+          "rateUnavailable": "A payment waits for an exchange rate.",
+          "processingFailed": "A payment could not be processed. You can retry it.",
+          "aiUnavailable": "A bank notification could not be read: no AI model is available.",
+          "aiCapReached": "A bank notification could not be read: the monthly AI limit is reached.",
+          "aiLimitReached": "A bank notification could not be read: the daily AI limit for notifications is reached.",
+          "aiQuotaWait": "A bank notification is waiting for the AI model, which is out of reach. It is retried automatically.",
+          "other": "A payment is waiting for you."
+        }
+      }
+    },
     "goalReached": {
       "title": "Goal reached: {name}",
       "message": "You've saved {amount}."
@@ -555,6 +592,20 @@
       "label": "Model from this connection",
       "placeholder": "Choose a model",
       "defaultTag": "Default"
+    },
+    "effort": {
+      "label": "Effort",
+      "placeholder": "Effort",
+      "default": "Default",
+      "withModel": "{model} · {effort}",
+      "levels": {
+        "minimal": "Minimal",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra high",
+        "max": "Max"
+      }
     }
   },
   "aiUsage": {
@@ -645,15 +696,15 @@
     },
     "automations": {
       "label": "Automations",
-      "description": "Rules, payee aliases, ignored payee names and tag reminders"
+      "description": "Rules, payee aliases, ignored payee names, tag reminders and the iOS automation inbox"
     },
     "review": {
       "label": "Review and cleanup",
-      "description": "Transfer and refund matches, duplicates and stuck pending transactions"
+      "description": "Transfer and refund matches, duplicate suggestions and stuck pending transactions"
     },
     "groupsTemplates": {
       "label": "Groups and templates",
-      "description": "Transaction groups and transaction templates"
+      "description": "Account groups, transaction groups and transaction templates"
     },
     "investments": {
       "label": "Investments",
@@ -674,6 +725,10 @@
     "imports": {
       "label": "Imports and sharing",
       "description": "Import batches (list, undo) and bank connections (status, unlink an account); sharing is read only."
+    },
+    "settings": {
+      "label": "Settings",
+      "description": "Notifications, app settings and AI chat settings."
     }
   }
 }

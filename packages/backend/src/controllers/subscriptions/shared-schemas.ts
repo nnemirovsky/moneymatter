@@ -10,7 +10,7 @@ import {
   type SubscriptionRecurrence,
   TRANSACTION_TYPES,
 } from '@bt/shared/types';
-import { currencyCode, dateBound, recordId, withDateOrder } from '@common/lib/zod/custom-types';
+import { currencyCode, dateBound, ianaTimeZone, recordId, withDateOrder } from '@common/lib/zod/custom-types';
 import { logoFieldsShape, logoImageSchema, refineLogoFields } from '@controllers/common/logo-fields.schema';
 import { t } from '@i18n/index';
 import {
@@ -47,6 +47,11 @@ const matchingRuleSchema = z.discriminatedUnion('field', [
     operator: z.literal('equals'),
     value: recordId(),
   }),
+  z.object({
+    field: z.literal('dueDate'),
+    operator: z.literal('within_days'),
+    value: z.number().int().min(0).max(31),
+  }),
 ]);
 
 /** A subscription's matching rules: the REST controllers and the MCP tools share it. */
@@ -64,6 +69,12 @@ export const getPeriodsQuerySchema = z.object({
   offset: z.coerce.number().int().nonnegative().optional(),
 });
 
+/** Body of editing a period's note: the REST controller and the MCP tool share it. */
+export const updatePeriodNotesBodySchema = z.object({
+  // Same cap as the pay endpoint's notes. `null` or a blank string clears the note.
+  notes: z.string().max(5000).nullable(),
+});
+
 /** Body of paying a period: the REST controller and the MCP tool share it. */
 export const markPeriodPaidBodySchema = z
   .object({
@@ -77,6 +88,8 @@ export const markPeriodPaidBodySchema = z
     amount: z.number().positive().optional(),
     // Actual payment date for the created transaction. Falls back to now when omitted.
     time: z.coerce.date().optional(),
+    // IANA zone to record on the created transaction.
+    timeZone: ianaTimeZone().nullish(),
     // Account to book the created transaction against. When supplied it is also
     // linked to the subscription so future payments reuse it. Used by the
     // pay-time "create a transaction" flow for account-less subscriptions.

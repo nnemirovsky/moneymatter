@@ -13,6 +13,7 @@ import { loadCurrencyRatesJob } from '@root/crons/exchange-rates';
 import { REDIS_KEY_PREFIX, redisClient, redisReady } from '@root/redis-client';
 import { categorizationQueue, categorizationWorker } from '@services/ai-categorization/categorization-queue';
 import { flushAllPendingCategorizationBuffers } from '@services/ai-categorization/event-listeners';
+import { assistantPushQueue, assistantPushWorker } from '@services/assistant-push/assistant-push-queue';
 import { backupRestoreQueue, backupRestoreWorker } from '@services/backup/restore/restore-queue';
 import { closeAllMonobankQueueBundles } from '@services/bank-data-providers/monobank/transaction-sync-queue';
 import { accountSyncQueue, accountSyncWorker } from '@services/bank-data-providers/sync/account-sync-queue';
@@ -32,6 +33,9 @@ import {
   statementImportWorker,
 } from '@services/import-export/statement-parser/statement-import-queue';
 import { ynabImportQueue, ynabImportWorker } from '@services/import-export/ynab-import';
+import { duplicateScanQueue, duplicateScanWorker } from '@services/ingest/dedup/duplicate-scan-queue';
+import { notificationIngestQueue, notificationIngestWorker } from '@services/ingest/event/notification-queue';
+import { ingestFollowUpQueue, ingestFollowUpWorker } from '@services/ingest/follow-up-queue';
 import {
   subscriptionReminderEmailQueue,
   subscriptionReminderEmailWorker,
@@ -203,6 +207,22 @@ afterEach(() => {
 afterAll(() => mswMockServer.close());
 
 global.mswMockServer = mswMockServer;
+
+/**
+ * The suites send their pushes under an invented bank app, "Example Bank" (bundle id `com.example.bank`). A real bank app
+ * starts trusted because the shipped seed list names it; the invented one gets the same start here, and only here.
+ */
+jest.mock('@bt/shared/types', () => {
+  const actual = jest.requireActual('@bt/shared/types') as typeof import('@bt/shared/types');
+
+  return {
+    ...actual,
+    getDefaultSourceMode: (app: Parameters<typeof actual.getDefaultSourceMode>[0]) =>
+      app.appName === 'Example Bank' || app.bundleId?.toLowerCase() === 'com.example.bank'
+        ? 'auto'
+        : actual.getDefaultSourceMode(app),
+  };
+});
 
 global.BASE_CURRENCY = null;
 // Should be non-USD so that some tests make sense
@@ -530,6 +550,12 @@ async function closeAllE2eResources() {
     await backupRestoreQueue.close();
     await importBatchDeleteWorker.close();
     await importBatchDeleteQueue.close();
+    await notificationIngestWorker.close();
+    await notificationIngestQueue.close();
+    await duplicateScanWorker.close();
+    await duplicateScanQueue.close();
+    await ingestFollowUpWorker.close();
+    await ingestFollowUpQueue.close();
     await logoResolutionWorker.close();
     await logoResolutionQueue.close();
     await subscriptionReminderEmailWorker.close();
@@ -540,9 +566,13 @@ async function closeAllE2eResources() {
     await trackerScanQueue.close();
     await webPushWorker.close();
     await webPushQueue.close();
+    await assistantPushWorker.close();
+    await assistantPushQueue.close();
 
     // The chat tail holds a connection of its own to Redis.
     await chatTailHub.close();
+    await trackerScanWorker.close();
+    await trackerScanQueue.close();
 
     // Now safe to close Redis client
     await redisClient.quit();

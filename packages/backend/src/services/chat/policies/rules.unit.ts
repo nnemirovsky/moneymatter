@@ -36,6 +36,13 @@ describe('tool policy rules', () => {
     ['confirm_planned_transaction', 'action', 'transaction', 'none', 'entity', ['transactionId']],
     ['set_budget_plan_assignment', 'update', 'budgetPlanLine', 'none', 'budgetPlanAssignment', []],
     ['link_transfer', 'link', 'transaction', 'none', null, []],
+    ['update_user_settings', 'settings', 'userSettings', 'none', null, []],
+    ['update_chat_settings', 'settings', 'userSettings', 'none', 'chatSettings', []],
+    ['set_payees_categorization_mode', 'settings', 'payee', 'none', null, []],
+    ['confirm_ingest_payment', 'update', 'transaction', 'none', 'confirmIngestPayment', []],
+    ['log_ingest_request', 'action', 'ingestRequest', 'none', 'ingestRequest', []],
+    ['set_notification_source', 'update', 'notificationSource', 'none', 'notificationSource', []],
+    ['update_recurring_payment_period', 'update', 'subscription', 'none', 'updateSubscriptionPeriod', []],
     ['remove_duplicate_transactions', 'bulk', 'transaction', 'destructive', 'removeDuplicateTransactions', []],
     ['merge_duplicate_transactions', 'merge', 'transaction', 'highImpact', 'mergeDuplicateTransactions', []],
     ['unlink_account_from_bank_connection', 'link', 'account', 'highImpact', 'entity', ['accountId']],
@@ -48,12 +55,18 @@ describe('tool policy rules', () => {
   it('derives a singular entity from a plural tool name', () => {
     expect(policyOf({ name: 'bulk_delete_payees' }).entity).toBe('payee');
     expect(policyOf({ name: 'bulk_delete_transactions' }).entity).toBe('transaction');
+    expect(policyOf({ name: 'create_account_group' }).entity).toBe('accountGroup');
   });
 
   it('gives a tool that queues work or commits on its own a standalone, high-impact policy', () => {
+    for (const name of ['change_base_currency', 'delete_import_batch']) {
+      expect(policyOf({ name })).toMatchObject({ standalone: true, danger: 'highImpact' });
+    }
+    expect(policyOf({ name: 'change_base_currency' })).toMatchObject({
+      kind: 'action',
+      previewResolver: 'changeBaseCurrency',
+    });
     expect(policyOf({ name: 'delete_import_batch' })).toMatchObject({
-      standalone: true,
-      danger: 'highImpact',
       kind: 'delete',
       previewResolver: 'deleteImportBatch',
     });
@@ -166,6 +179,10 @@ describe('tool policy rules', () => {
       groupId: 'transactionGroup',
       transactionIds: 'transaction',
     });
+    expect(policyOf({ name: 'add_account_to_group' }).entityFields).toMatchObject({
+      groupId: 'accountGroup',
+      accountId: 'account',
+    });
     expect(policyOf({ name: 'update_investment_transaction' }).entityFields).toMatchObject({
       transactionId: 'investmentTransaction',
     });
@@ -218,7 +235,12 @@ describe('tool policy rules', () => {
 
   it('marks the hand-kept high-impact tools red', () => {
     expect([...HIGH_IMPACT_TOOLS].toSorted()).toEqual(
-      ['delete_import_batch', 'merge_duplicate_transactions', 'unlink_account_from_bank_connection'].toSorted(),
+      [
+        'change_base_currency',
+        'delete_import_batch',
+        'merge_duplicate_transactions',
+        'unlink_account_from_bank_connection',
+      ].toSorted(),
     );
     for (const name of HIGH_IMPACT_TOOLS) expect(policyOf({ name }).danger).toBe('highImpact');
   });
